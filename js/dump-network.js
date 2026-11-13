@@ -162,7 +162,10 @@ function summarizeDatasetResponse(data) {
 function harGetContent(entry) {
   return new Promise(function (resolve) {
     try {
-      entry.getContent(function (content, encoding) { resolve({ content: content, encoding: encoding }); });
+      entry.getContent(function (content, encoding) {
+        if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
+        resolve({ content: content, encoding: encoding });
+      });
     } catch (e) { resolve({ content: null, encoding: null }); }
   });
 }
@@ -207,6 +210,7 @@ function collectNetwork(opts) {
     var net = chrome.devtools && chrome.devtools.network;
     if (!net || typeof net.getHAR !== 'function') { resolve(null); return; }
     net.getHAR(function (har) {
+      if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
       var apiEntries = ((har && har.entries) || []).filter(isApiEntry);
       // Chamadas do painel bem-sucedidas ficam de fora; as que FALHARAM
       // permanecem (marcadas byPanel) porque explicam dados ausentes no dump.

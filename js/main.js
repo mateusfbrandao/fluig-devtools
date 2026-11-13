@@ -248,20 +248,31 @@ function schedulePageWatch() {
   arm();
 }
 
+var navPageTimer = null;
 chrome.devtools.network.onNavigated.addListener(function () {
   pageWatchReady = true;
   pageWatchSig = '';
   invalidateFieldIndex();
-  loadSolicitacao();
-  loadFieldBrowser();
-  if (typeof widgetScan !== 'undefined') {
-    widgetScan = null;
-    var widgetPanel = document.getElementById('tab-widget');
-    if (widgetPanel && !widgetPanel.hidden && typeof loadWidgets === 'function') {
-      loadWidgets();
-    }
+  if (typeof dsCatalogRequested !== 'undefined') {
+    dsCatalogRequested = false;
   }
-  schedulePageWatch();
+
+  // Aguarda 350ms para a nova pagina instanciar o Execution Context no V8
+  if (navPageTimer) { clearTimeout(navPageTimer); }
+  navPageTimer = setTimeout(function () {
+    navPageTimer = null;
+    loadSolicitacao();
+    loadFieldBrowser();
+    if (typeof widgetScan !== 'undefined') {
+      widgetScan = null;
+      var widgetPanel = document.getElementById('tab-widget');
+      if (widgetPanel && !widgetPanel.hidden && typeof loadWidgets === 'function') {
+        loadWidgets();
+      }
+    }
+    schedulePageWatch();
+  }, 350);
+
   var preserveEl = document.getElementById('net-opt-preserve');
   if (preserveEl && !preserveEl.checked) {
     clearNetworkMonitor();
@@ -269,7 +280,8 @@ chrome.devtools.network.onNavigated.addListener(function () {
 });
 
 setInterval(function () {
-  readPageSignature().then(notePageSignature);
+  if (navPageTimer) { return; }
+  readPageSignature().then(notePageSignature, function () {});
 }, 2000);
 
 // Aba Rede Fluig: filtros, recarga, limpeza e acoes do inspector

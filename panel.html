@@ -102,8 +102,17 @@
     <section>
       <h2 class="visually-hidden">Consultar Dataset</h2>
       <div class="field-row">
-        <input id="ds-name" type="text" list="ds-names" placeholder="nome do dataset (ex: colleague)" autocomplete="off" title="Consulta somente leitura na sessão de quem está logado" />
-        <datalist id="ds-names"></datalist>
+        <div class="ac-wrap">
+          <div class="search">
+            <svg class="search-ico" viewBox="0 0 16 16" aria-hidden="true">
+              <circle cx="7" cy="7" r="4.25" />
+              <path d="M10.3 10.3 14 14" />
+            </svg>
+            <input id="ds-name" type="text" placeholder="nome do dataset (ex: colleague)" autocomplete="off" title="Consulta somente leitura na sessão de quem está logado" />
+            <button id="btn-ds-clear" type="button" class="btn-input-clear" title="Limpar campo" hidden aria-label="Limpar campo">&times;</button>
+          </div>
+          <div id="ds-name-ac" class="ac-box"></div>
+        </div>
         <button id="btn-ds-run" type="button" class="primary">Consultar</button>
       </div>
       <details class="ds-more" id="ds-more">

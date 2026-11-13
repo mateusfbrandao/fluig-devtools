@@ -14,8 +14,28 @@ var DS_POLL_MAX = 225; // ~45s
 
 var dsRunToken = 0;
 var dsLastPayload = null;
-var dsCatalogNames = [];
+var dsCatalogItems = [];
+var dsRecentHistory = [];
 var dsCatalogRequested = false;
+
+var DS_SYSTEM_CATALOG = [
+  { name: 'colleague', desc: 'Usuários e colaboradores cadastrados no Fluig', type: 'SYSTEM' },
+  { name: 'workflowProcess', desc: 'Solicitações e instâncias de processos de workflow', type: 'SYSTEM' },
+  { name: 'processDefinition', desc: 'Definições e versões de processos de workflow', type: 'SYSTEM' },
+  { name: 'processHistory', desc: 'Histórico de movimentações das solicitações', type: 'SYSTEM' },
+  { name: 'workflowTask', desc: 'Tarefas e atividades das solicitações', type: 'SYSTEM' },
+  { name: 'document', desc: 'Documentos do GED e fichas de formulários', type: 'SYSTEM' },
+  { name: 'documentVersion', desc: 'Versões e histórico de documentos do GED', type: 'SYSTEM' },
+  { name: 'colleagueGroup', desc: 'Associação de usuários a grupos', type: 'SYSTEM' },
+  { name: 'group', desc: 'Grupos de usuários da plataforma', type: 'SYSTEM' },
+  { name: 'colleagueRole', desc: 'Associação de usuários a papéis', type: 'SYSTEM' },
+  { name: 'role', desc: 'Papéis / funções cadastrados na plataforma', type: 'SYSTEM' },
+  { name: 'processState', desc: 'Atividades e status de fluxos de processo', type: 'SYSTEM' },
+  { name: 'processLink', desc: 'Transições e links entre atividades de processo', type: 'SYSTEM' },
+  { name: 'customMatrix', desc: 'Matrizes de atribuição customizadas', type: 'SYSTEM' },
+  { name: 'holiday', desc: 'Cadastro de feriados da plataforma', type: 'SYSTEM' },
+  { name: 'colleagueReplacement', desc: 'Substitutos de usuários / colegas', type: 'SYSTEM' }
+];
 
 function dsSetStatus(html) {
   var el = document.getElementById('ds-status');
@@ -223,19 +243,29 @@ function buildDsCatalogExpr(id) {
     '(function () {',
     PAGE_HELPERS,
     '  var id = ' + JSON.stringify(id) + ';',
-    '  function namesOf(list) {',
+    '  function parseDatasets(list) {',
     '    var src = list;',
     '    if (src && src.values && Array.isArray(src.values)) { src = src.values; }',
     '    if (src && src.content && Array.isArray(src.content)) { src = src.content; }',
     '    if (!Array.isArray(src)) { return []; }',
     '    var out = [];',
+    '    var seen = {};',
     '    for (var i = 0; i < src.length; i++) {',
     '      var item = src[i];',
     '      var name = "";',
+    '      var desc = "";',
+    '      var type = "";',
     '      if (typeof item === "string") { name = item; }',
-    '      else if (item && typeof item === "object") { name = item.datasetId || item.datasetName || item.name || item.id || ""; }',
+    '      else if (item && typeof item === "object") {',
+    '        name = item.datasetId || item.datasetName || item.name || item.id || "";',
+    '        desc = item.datasetDescription || item.description || item.datasetTitle || "";',
+    '        type = item.datasetType || item.type || "";',
+    '      }',
     '      name = String(name || "").replace(/^\\s+|\\s+$/g, "");',
-    '      if (name && out.indexOf(name) < 0) { out.push(name); }',
+    '      if (name && !seen[name]) {',
+    '        seen[name] = 1;',
+    '        out.push({ name: name, desc: String(desc || "").trim(), type: String(type || "").trim() });',
+    '      }',
     '    }',
     '    return out;',
     '  }',
@@ -253,11 +283,11 @@ function buildDsCatalogExpr(id) {
     '  jobs[id] = { status: "pending" };',
     '  try {',
     '    var sync = dsWin.DatasetFactory.getAvailableDatasets({',
-    '      success: function (list) { jobs[id] = { status: "ok", names: namesOf(list) }; },',
-    '      error: function () { jobs[id] = { status: "ok", names: [] }; }',
+    '      success: function (list) { jobs[id] = { status: "ok", datasets: parseDatasets(list) }; },',
+    '      error: function () { jobs[id] = { status: "ok", datasets: [] }; }',
     '    });',
-    '    var syncNames = namesOf(sync);',
-    '    if (syncNames.length) { jobs[id] = { status: "ok", names: syncNames }; }',
+    '    var syncItems = parseDatasets(sync);',
+    '    if (syncItems.length) { jobs[id] = { status: "ok", datasets: syncItems }; }',
     '    return { ok: true, id: id };',
     '  } catch (e) {',
     '    return { ok: false, message: e && e.message ? e.message : String(e) };',
@@ -266,21 +296,316 @@ function buildDsCatalogExpr(id) {
   ].join('\n');
 }
 
-function dsRefreshNameList() {
-  var list = document.getElementById('ds-names');
-  if (!list) { return; }
-  var names = dsCatalogNames.slice();
-  if (typeof netMonitorItems !== 'undefined') {
-    for (var i = 0; i < netMonitorItems.length; i++) {
-      var info = netMonitorItems[i].datasetInfo;
-      var name = info && info.dataset;
-      if (name && names.indexOf(name) < 0) { names.push(name); }
+function getUnifiedDatasetList() {
+  var map = {};
+  var order = [];
+
+  function add(item, category, fromNetwork, fromForm) {
+    if (!item || !item.name) { return; }
+    var key = String(item.name).trim();
+    if (!key) { return; }
+    var existing = map[key];
+    if (!existing) {
+      existing = {
+        name: key,
+        desc: item.desc || '',
+        type: item.type || '',
+        category: category || 'CUSTOM',
+        fromNetwork: !!fromNetwork,
+        fromForm: !!fromForm,
+        isRecent: dsRecentHistory.indexOf(key) >= 0
+      };
+      map[key] = existing;
+      order.push(key);
+    } else {
+      if (item.desc && !existing.desc) { existing.desc = item.desc; }
+      if (item.type && !existing.type) { existing.type = item.type; }
+      if (fromNetwork) { existing.fromNetwork = true; }
+      if (fromForm) { existing.fromForm = true; existing.category = 'CURRENT_FORM'; }
+      if (category && existing.category === 'CUSTOM') { existing.category = category; }
+      if (dsRecentHistory.indexOf(key) >= 0) { existing.isRecent = true; }
     }
   }
-  names.sort(function (a, b) { return a.localeCompare(b); });
-  list.innerHTML = names.map(function (n) {
-    return '<option value="' + esc(n).replace(/"/g, '&quot;') + '"></option>';
-  }).join('');
+
+  // 1. Datasets de sistema conhecidos
+  for (var s = 0; s < DS_SYSTEM_CATALOG.length; s++) {
+    add(DS_SYSTEM_CATALOG[s], 'SYSTEM', false, false);
+  }
+
+  // 2. Datasets do catálogo retornado pelo servidor
+  for (var c = 0; c < dsCatalogItems.length; c++) {
+    var it = dsCatalogItems[c];
+    var cat = (it.type && it.type.toUpperCase() === 'SYSTEM') ? 'SYSTEM' : 'CUSTOM';
+    add(it, cat, false, false);
+  }
+
+  // 3. Datasets observados nas chamadas de rede da sessão
+  if (typeof netMonitorItems !== 'undefined') {
+    for (var n = 0; n < netMonitorItems.length; n++) {
+      var netInfo = netMonitorItems[n].datasetInfo;
+      if (netInfo && netInfo.dataset) {
+        add({ name: netInfo.dataset, desc: 'Capturado nas chamadas de rede desta sessão' }, 'NETWORK', true, false);
+      }
+    }
+  }
+
+  // 4. Dataset do formulário atual (se disponível no contexto)
+  if (typeof solicitacaoView !== 'undefined' && solicitacaoView && solicitacaoView.cardDataset) {
+    add({ name: solicitacaoView.cardDataset, desc: 'Dataset do formulário da solicitação atual' }, 'CURRENT_FORM', false, true);
+  } else if (typeof formMetaState !== 'undefined' && formMetaState && formMetaState.datasetName) {
+    add({ name: formMetaState.datasetName, desc: 'Dataset do formulário atual' }, 'CURRENT_FORM', false, true);
+  }
+
+  var list = [];
+  for (var i = 0; i < order.length; i++) {
+    list.push(map[order[i]]);
+  }
+  return list;
+}
+
+function filterDatasetSuggestions(typed) {
+  var q = String(typed || '').trim().toLowerCase();
+  var pool = getUnifiedDatasetList();
+
+  function priorityScore(item) {
+    if (item.fromForm) { return 1; }
+    if (item.isRecent) { return 2; }
+    if (item.fromNetwork) { return 3; }
+    if (item.category === 'SYSTEM') { return 4; }
+    return 5;
+  }
+
+  if (!q) {
+    pool.sort(function (a, b) {
+      var pa = priorityScore(a), pb = priorityScore(b);
+      if (pa !== pb) { return pa - pb; }
+      return a.name.localeCompare(b.name);
+    });
+    return pool.slice(0, 30);
+  }
+
+  var starts = [];
+  var contains = [];
+  var descMatches = [];
+
+  for (var i = 0; i < pool.length; i++) {
+    var item = pool[i];
+    var nameLower = item.name.toLowerCase();
+    var descLower = (item.desc || '').toLowerCase();
+    var at = nameLower.indexOf(q);
+
+    if (at === 0) {
+      starts.push(item);
+    } else if (at > 0) {
+      contains.push(item);
+    } else if (descLower.indexOf(q) >= 0) {
+      descMatches.push(item);
+    }
+  }
+
+  function sortGroup(arr) {
+    arr.sort(function (a, b) {
+      var pa = priorityScore(a), pb = priorityScore(b);
+      if (pa !== pb) { return pa - pb; }
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  sortGroup(starts);
+  sortGroup(contains);
+  sortGroup(descMatches);
+
+  return starts.concat(contains, descMatches).slice(0, 30);
+}
+
+function datasetSuggestionTags(item) {
+  var tags = [];
+  if (item.fromForm || item.category === 'CURRENT_FORM') {
+    tags.push('<span class="tag ok">formulário atual</span>');
+  }
+  if (item.fromNetwork || item.category === 'NETWORK') {
+    tags.push('<span class="tag net-tag-ds">chamado na rede</span>');
+  }
+  if (item.isRecent) {
+    tags.push('<span class="tag">recente</span>');
+  }
+  if (item.category === 'SYSTEM') {
+    tags.push('<span class="tag">sistema</span>');
+  } else if (item.category === 'CUSTOM' || (item.type && item.type.toUpperCase() === 'CUSTOM')) {
+    tags.push('<span class="tag">customizado</span>');
+  }
+  return tags.join(' ');
+}
+
+function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
+  var input = document.getElementById(inputId);
+  var box = document.getElementById(boxId);
+  var clearBtn = document.getElementById(clearBtnId);
+  if (!input || !box) { return; }
+
+  var shown = [];
+  var active = -1;
+  var open = false;
+
+  function close() {
+    open = false;
+    active = -1;
+    box.style.display = 'none';
+    box.innerHTML = '';
+  }
+
+  function syncClearBtn() {
+    if (!clearBtn) { return; }
+    var hasVal = Boolean(input.value && input.value.trim());
+    clearBtn.hidden = !hasVal;
+    input.classList.toggle('has-clear', hasVal);
+  }
+
+  function foot(total) {
+    var parts = ['↑/↓ navega · Enter escolhe · Esc fecha'];
+    if (total > shown.length) {
+      parts.push('+' + (total - shown.length) + ' dataset(s) — refine a busca');
+    }
+    return parts.join(' · ');
+  }
+
+  function draw() {
+    syncClearBtn();
+    if (!shown.length) {
+      box.innerHTML = '<div class="ac-empty muted">Nenhum dataset encontrado com este termo.</div>';
+    } else {
+      var html = '';
+      for (var i = 0; i < shown.length; i++) {
+        var s = shown[i];
+        var tags = datasetSuggestionTags(s);
+        var descHtml = s.desc ? '<div class="ac-desc">' + esc(s.desc) + '</div>' : '';
+        html +=
+          '<div class="ac-item" data-i="' + i + '">' +
+          '<div class="ac-name"><code>' + esc(s.name) + '</code> ' + tags + '</div>' +
+          descHtml +
+          '</div>';
+      }
+      var totalKnown = getUnifiedDatasetList().length;
+      html += '<div class="ac-foot muted">' + foot(totalKnown) + '</div>';
+      box.innerHTML = html;
+    }
+    box.style.display = 'block';
+    open = true;
+    paintActive();
+  }
+
+  function paintActive() {
+    var items = box.querySelectorAll('.ac-item');
+    for (var i = 0; i < items.length; i++) {
+      if (i === active) { items[i].classList.add('active'); }
+      else { items[i].classList.remove('active'); }
+    }
+    if (active >= 0 && items[active] && items[active].scrollIntoView) {
+      items[active].scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  function refresh() {
+    shown = filterDatasetSuggestions(input.value);
+    if (active >= shown.length) { active = shown.length - 1; }
+    draw();
+  }
+
+  function pick(i) {
+    if (i < 0 || i >= shown.length) { return; }
+    input.value = shown[i].name;
+    syncClearBtn();
+    close();
+  }
+
+  input.addEventListener('input', function () {
+    active = -1;
+    refresh();
+  });
+
+  input.addEventListener('focus', function () {
+    active = -1;
+    refresh();
+  });
+
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!open || !shown.length) { refresh(); return; }
+      if (active < 0) {
+        active = e.key === 'ArrowDown' ? 0 : shown.length - 1;
+      } else {
+        active = (active + (e.key === 'ArrowDown' ? 1 : -1) + shown.length) % shown.length;
+      }
+      paintActive();
+      return;
+    }
+
+    if (e.key === 'Enter') {
+      if (open && active >= 0) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        pick(active);
+        return;
+      }
+      close();
+      return;
+    }
+
+    if (e.key === 'Escape') {
+      if (open) {
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        close();
+      }
+      return;
+    }
+
+    if (e.key === 'Tab') {
+      if (open && active >= 0) {
+        pick(active);
+      } else {
+        close();
+      }
+    }
+  });
+
+  if (clearBtn) {
+    clearBtn.addEventListener('click', function (e) {
+      e.preventDefault();
+      input.value = '';
+      syncClearBtn();
+      input.focus();
+      refresh();
+    });
+  }
+
+  box.addEventListener('mousedown', function (e) {
+    var el = e.target.closest ? e.target.closest('.ac-item') : null;
+    if (!el) { return; }
+    e.preventDefault();
+    pick(Number(el.getAttribute('data-i')));
+  });
+
+  box.addEventListener('mouseover', function (e) {
+    var el = e.target.closest ? e.target.closest('.ac-item') : null;
+    if (!el) { return; }
+    var idx = Number(el.getAttribute('data-i'));
+    if (!isNaN(idx) && idx !== active) {
+      active = idx;
+      paintActive();
+    }
+  });
+
+  document.addEventListener('click', function (e) {
+    if (!open) { return; }
+    if (!e.target.closest || (!e.target.closest('#' + boxId) && e.target !== input && e.target !== clearBtn)) {
+      close();
+    }
+  });
+
+  syncClearBtn();
 }
 
 function dsLoadCatalog() {
@@ -295,8 +620,7 @@ function dsLoadCatalog() {
         attempts++;
         evalInPage(buildDsPollExpr(id)).then(function (job) {
           if (job && job.status === 'ok') {
-            dsCatalogNames = job.names || [];
-            dsRefreshNameList();
+            dsCatalogItems = job.datasets || [];
             return;
           }
           if (attempts < 40 && (!job || job.status === 'pending' || job.status === 'missing')) {
@@ -378,6 +702,12 @@ function dsRunQuery() {
     dsSetStatus('<span class="err">Esta consulta fica desligada: dsSetCardValue grava no banco.</span>');
     return;
   }
+
+  // Guarda no histórico recente de consultas desta sessão
+  var recIdx = dsRecentHistory.indexOf(name);
+  if (recIdx >= 0) { dsRecentHistory.splice(recIdx, 1); }
+  dsRecentHistory.unshift(name);
+  if (dsRecentHistory.length > 20) { dsRecentHistory.pop(); }
 
   var constraints = dsReadConstraints();
   var limit = dsReadLimit();
@@ -492,12 +822,12 @@ function dsCopyResult(btn) {
 
 (function initDatasetInspect() {
   dsAddConstraintRow();
+  attachDatasetAutocomplete('ds-name', 'ds-name-ac', 'btn-ds-clear');
 
   var tabBtn = document.getElementById('tab-btn-dados');
   if (tabBtn) {
     tabBtn.addEventListener('click', function () {
       switchTab('dados');
-      dsRefreshNameList();
       dsLoadCatalog();
     });
   }

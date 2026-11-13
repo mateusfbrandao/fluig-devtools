@@ -355,6 +355,7 @@ function loadNetworkMonitorFromHar() {
     return;
   }
   net.getHAR(function (har) {
+    if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
     var entries = (har && har.entries) || [];
     entries.forEach(function (entry) {
       createNetMonitorItem(entry);

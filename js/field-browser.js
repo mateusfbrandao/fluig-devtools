@@ -53,7 +53,8 @@ function loadFieldBrowser(isRetry) {
   ensureFieldIndex().then(function (index) {
     browserFields = (index && index.fields) || [];
     browserRows = (index && index.rows) || [];
-    var stillLoading = !browserFields.length || Boolean(index && index.formLoading);
+    // Retenta somente se o indice indicar que ha um frame ou formulario ainda carregando
+    var stillLoading = Boolean(index && index.formLoading);
 
     if (browserFields.length > 0) {
       renderFieldBrowser();

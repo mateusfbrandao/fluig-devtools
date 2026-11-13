@@ -3,3 +3,5 @@
 .agents
 skills-registry.json
 AGENTS.md
+dist/
+EXTENSAO.md

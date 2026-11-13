@@ -213,8 +213,16 @@ function loadDumpContext() {
   ]).then(function (r) {
     var ctx = r[0] || {};
     var d = r[1];
-    if (d && d.numProcess) {
-      ctx.process = { numProcess: d.numProcess };
+    if (d && (d.numProcess || d.isNew)) {
+      var pMeta = d.process || {};
+      ctx.process = {
+        numProcess: d.numProcess || 'Não iniciada',
+        isNew: !!d.isNew,
+        status: d.status || pMeta.status || (d.isNew ? 'Não iniciada' : null),
+        processId: d.processId || pMeta.processId || null,
+        processDescription: d.processDescription || pMeta.processDescription || null,
+        version: d.version != null ? d.version : (pMeta.version != null ? pMeta.version : null)
+      };
       if (d.ok) {
         ctx.process.documentId = d.documentId;
         ctx.process.cardIndexDocumentId = d.cardIndexDocumentId;

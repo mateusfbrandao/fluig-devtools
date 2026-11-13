@@ -29,7 +29,7 @@ function isTransientContextError(err) {
   if (!err || !err.isError) { return false; }
   var raw = '';
   try { raw = JSON.stringify(err); } catch (e) { raw = String(err); }
-  return /no execution context|Execution context was destroyed|Inspected target navigated|Cannot find context/i.test(raw);
+  return /no execution context|Execution context was destroyed|Inspected target navigated|Cannot find context|uniqueContextId not found/i.test(raw);
 }
 
 // track: true só nas avaliações que disparam DatasetFactory (documentId e
@@ -51,6 +51,11 @@ function evalInPage(expression, options) {
       }
       chrome.devtools.inspectedWindow.eval(expression, function (result, exceptionInfo) {
         if (win) { win.end = Date.now(); }
+        var lastErr = (chrome.runtime && chrome.runtime.lastError) ? chrome.runtime.lastError : null;
+        if (lastErr) {
+          reject(lastErr);
+          return;
+        }
         if (exceptionInfo && (exceptionInfo.isError || exceptionInfo.isException)) {
           if (isTransientContextError(exceptionInfo) && attempts < maxAttempts && typeof setTimeout === 'function') {
             setTimeout(attempt, 350);

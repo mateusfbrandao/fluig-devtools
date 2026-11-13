@@ -38,7 +38,16 @@ var DATASET_HELPERS = [
   '  // (currentMovto, taskUserId, managerMode).',
   '  function readWorkflowUrl(href) {',
     '    var found = {};',
-    '    var qs = String(href).split("#")[0].split("?").slice(1).join("?");',
+    '    var raw = String(href || "");',
+    '    var pathMatchProc = raw.match(/\\/processid\\/([^/?#]+)/i);',
+    '    if (pathMatchProc && pathMatchProc[1]) {',
+    '      try { found.processId = decodeURIComponent(pathMatchProc[1]); } catch (e) { found.processId = pathMatchProc[1]; }',
+    '    }',
+    '    var pathMatchInst = raw.match(/\\/processinstanceid\\/(\\d+)/i);',
+    '    if (pathMatchInst && pathMatchInst[1] && pathMatchInst[1] !== "0") {',
+    '      found.numProcess = pathMatchInst[1];',
+    '    }',
+    '    var qs = raw.split("#")[0].split("?").slice(1).join("?");',
     '    if (!qs) { return found; }',
     '    var parts = qs.split("&");',
     '    for (var i = 0; i < parts.length; i++) {',
@@ -47,7 +56,8 @@ var DATASET_HELPERS = [
     '      var key, val;',
     '      try { key = decodeURIComponent(parts[i].slice(0, eq)); val = decodeURIComponent(parts[i].slice(eq + 1)); } catch (e) { continue; }',
     '      if (!val) { continue; }',
-    '      if (/processinstanceid$/i.test(key) && /^\\d+$/.test(val)) { found.numProcess = val; }',
+    '      if (/processinstanceid$/i.test(key) && /^\\d+$/.test(val) && val !== "0") { found.numProcess = val; }',
+    '      else if (/processid$/i.test(key)) { found.processId = val; }',
     '      else if (/taskuserid$/i.test(key)) { found.taskUserId = val; }',
     '      else if (/currentmovto$/i.test(key)) { found.currentMovto = val; }',
     '      else if (/managermode$/i.test(key)) { found.managerMode = val; }',
@@ -108,17 +118,26 @@ var DATASET_HELPERS = [
   '  // documentId da solicitacao: workflowProcess -> cardDocumentId + metadados workflowView.',
   '  function resolveDocId(wins) {',
   '    var page = findWorkflowUrl(wins);',
-    '    var numProcess = page.numProcess;',
-    '    if (!numProcess) { return { ok: false, stage: "url", message: "Número da solicitação não encontrado na URL (nenhum parâmetro *processInstanceId). Abra a extensão sobre uma solicitação de workflow." }; }',
-    '',
-    '    // Tenta obter metadados do ECM.workflowView através dos frames',
-    '    var wfInfo = {',
-    '      formDescription: null, formVersion: null, sequence: null, currentStateDescription: null,',
-    '      processId: null, processDescription: null, processVersion: null,',
-    '      companyId: null, currentMovto: null, taskUserId: null',
-    '    };',
+  '    var numProcess = (page.numProcess && page.numProcess !== "0") ? page.numProcess : null;',
+  '',
+  '    // Tenta obter metadados do ECM.workflowView e WCMAPI através dos frames',
+  '    var wfInfo = {',
+  '      formDescription: null, formVersion: null, sequence: null, currentStateDescription: null,',
+  '      processId: null, processDescription: null, processVersion: null,',
+  '      companyId: null, currentMovto: null, taskUserId: null',
+  '    };',
+  '    var currentUser = null;',
+  '    var currentCompany = null;',
+  '',
   '    for (var wIdx = 0; wIdx < wins.length; wIdx++) {',
   '      var wObj = wins[wIdx];',
+  '      try {',
+  '        if (wObj.WCMAPI) {',
+  '          if (!currentUser) { currentUser = wObj.WCMAPI.userCode || wObj.WCMAPI.user || (typeof wObj.WCMAPI.getUserCode === "function" ? wObj.WCMAPI.getUserCode() : null); }',
+  '          if (!currentCompany) { currentCompany = wObj.WCMAPI.tenantCode || wObj.WCMAPI.organizationId; }',
+  '        }',
+  '      } catch (e) {}',
+  '',
   '      var wv = null;',
   '      try {',
   '        if (wObj.ECM && wObj.ECM.workflowView) { wv = wObj.ECM.workflowView; }',
@@ -128,17 +147,45 @@ var DATASET_HELPERS = [
   '',
   '      if (wv) {',
   '        if (!wfInfo.formDescription) { wfInfo.formDescription = wvText(wv, "formDescription"); }',
-    '        if (!wfInfo.formVersion) { wfInfo.formVersion = wvText(wv, "formVersion"); }',
-    '        if (!wfInfo.sequence) { wfInfo.sequence = wvText(wv, "sequence"); }',
-    '        if (!wfInfo.currentStateDescription) { wfInfo.currentStateDescription = wvText(wv, "currentStateDescription"); }',
-    '        if (!wfInfo.processId) { wfInfo.processId = wvText(wv, "processId"); }',
-    '        if (!wfInfo.processDescription) { wfInfo.processDescription = wvText(wv, "processDescription"); }',
-    '        if (!wfInfo.processVersion) { wfInfo.processVersion = wvText(wv, "version"); }',
-    '        if (!wfInfo.companyId) { wfInfo.companyId = wvText(wv, "companyId"); }',
-    '        if (!wfInfo.currentMovto) { wfInfo.currentMovto = firstText(wvText(wv, "currentMovto"), wvText(wv, "movementSequence")); }',
-    '        if (!wfInfo.taskUserId) { wfInfo.taskUserId = firstText(wvText(wv, "taskUserId"), wvText(wv, "taskUser")); }',
-    '        if (wfInfo.formDescription || wfInfo.sequence) { break; }',
+  '        if (!wfInfo.formVersion) { wfInfo.formVersion = wvText(wv, "formVersion"); }',
+  '        if (!wfInfo.sequence) { wfInfo.sequence = wvText(wv, "sequence"); }',
+  '        if (!wfInfo.currentStateDescription) { wfInfo.currentStateDescription = wvText(wv, "currentStateDescription"); }',
+  '        if (!wfInfo.processId) { wfInfo.processId = wvText(wv, "processId"); }',
+  '        if (!wfInfo.processDescription) { wfInfo.processDescription = wvText(wv, "processDescription"); }',
+  '        if (!wfInfo.processVersion) { wfInfo.processVersion = wvText(wv, "version"); }',
+  '        if (!wfInfo.companyId) { wfInfo.companyId = wvText(wv, "companyId"); }',
+  '        if (!wfInfo.currentMovto) { wfInfo.currentMovto = firstText(wvText(wv, "currentMovto"), wvText(wv, "movementSequence")); }',
+  '        if (!wfInfo.taskUserId) { wfInfo.taskUserId = firstText(wvText(wv, "taskUserId"), wvText(wv, "taskUser")); }',
   '      }',
+  '',
+  '      try {',
+  '        var wDoc = wObj.document;',
+  '        if (wDoc) {',
+  '          if (!numProcess) {',
+  '            var inNum = wDoc.querySelector("input[name=\\"WKNumProces\\"]");',
+  '            var valNum = inNum && inNum.value ? String(inNum.value).replace(/^\\s+|\\s+$/g, "") : null;',
+  '            if (valNum && valNum !== "0" && /^\\d+$/.test(valNum)) { numProcess = valNum; }',
+  '          }',
+  '          if (!wfInfo.processId && !page.processId) {',
+  '            var inDef = wDoc.querySelector("input[name=\\"WKDef\\"], input[name=\\"processId\\"]");',
+  '            var valDef = inDef && inDef.value ? String(inDef.value).replace(/^\\s+|\\s+$/g, "") : null;',
+  '            if (valDef) { wfInfo.processId = valDef; }',
+  '          }',
+  '        }',
+  '      } catch (eInp) {}',
+  '',
+  '      if ((wfInfo.formDescription || wfInfo.sequence) && numProcess && (page.processId || wfInfo.processId)) {',
+  '        break;',
+  '      }',
+  '    }',
+  '',
+  '    if (numProcess === "0") { numProcess = null; }',
+  '',
+  '    var effectiveProcessId = firstText(page.processId, wfInfo.processId);',
+  '    var isNewProcess = !numProcess && Boolean(effectiveProcessId);',
+  '',
+  '    if (!numProcess && !isNewProcess) {',
+  '      return { ok: false, stage: "url", message: "Número da solicitação ou processo não encontrado na URL. Abra a extensão sobre uma solicitação ou tela de início de workflow." };',
   '    }',
   '',
   '    var dsWin = findDatasetWin(wins);',
@@ -147,13 +194,69 @@ var DATASET_HELPERS = [
   '        ok: false,',
   '        stage: "dataset",',
   '        numProcess: numProcess,',
+  '        isNew: isNewProcess,',
   '        workflowView: wfInfo,',
-    '        page: page,',
-    '        message: "DatasetFactory não disponível no client-side (formulário ainda carregando?). Tente Recarregar."',
+  '        page: page,',
+  '        message: "DatasetFactory não disponível no client-side (formulário ainda carregando?). Tente Recarregar."',
   '      };',
   '    }',
+  '    var DF = dsWin.DatasetFactory, CT = dsWin.ConstraintType;',
+  '',
+  '    // CASO 1: Processo ainda não iniciado (Nova solicitação / Modo inicial)',
+  '    if (isNewProcess) {',
+  '      var procDesc = wfInfo.processDescription;',
+  '      var procVer = wfInfo.processVersion;',
+  '      var compId = firstText(page.companyId, wfInfo.companyId, currentCompany);',
+  '      var userCode = firstText(page.taskUserId, wfInfo.taskUserId, currentUser);',
+  '      if (effectiveProcessId) {',
+  '        try {',
+  '          var cProc = DF.createConstraint("processDefinitionPK.processId", effectiveProcessId, effectiveProcessId, CT.MUST);',
+  '          var dsProc = DF.getDataset("processDefinition", ["processDescription", "processDefinitionPK.version", "active"], [cProc], null);',
+  '          var pVals = (dsProc && dsProc.values) ? dsProc.values : [];',
+  '          if (pVals.length) {',
+  '            var chosen = pVals[0];',
+  '            for (var p = 0; p < pVals.length; p++) {',
+  '              if (String(pVals[p].active).toLowerCase() === "true" || pVals[p].active === true) { chosen = pVals[p]; break; }',
+  '            }',
+  '            if (!procDesc) { procDesc = cell(chosen, "processDescription"); }',
+  '            if (!procVer) { procVer = cell(chosen, "processDefinitionPK.version"); }',
+  '          }',
+  '        } catch (eProc) {}',
+  '      }',
+  '      // Regra de negócio explícita: atividade sem iniciar será 0',
+  '      wfInfo.sequence = "0";',
+  '      wfInfo.currentStateDescription = wfInfo.currentStateDescription || "Início";',
+  '      wfInfo.processId = effectiveProcessId;',
+  '      if (procDesc) { wfInfo.processDescription = procDesc; }',
+  '      if (procVer) { wfInfo.processVersion = procVer; }',
+  '      var newProcessMeta = {',
+  '        processId: effectiveProcessId,',
+  '        processDescription: procDesc,',
+  '        version: procVer,',
+  '        status: "Não iniciada",',
+  '        requesterId: userCode,',
+  '        start: "(em preenchimento)",',
+  '        end: null,',
+  '        companyId: compId,',
+  '        currentMovto: "0",',
+  '        taskUserId: userCode,',
+  '        managerMode: page.managerMode || null',
+  '      };',
+  '      return {',
+  '        ok: true,',
+  '        isNew: true,',
+  '        numProcess: null,',
+  '        documentId: null,',
+  '        cardIndexDocumentId: null,',
+  '        process: newProcessMeta,',
+  '        workflowView: wfInfo,',
+  '        page: page,',
+  '        frame: (dsWin === window ? "top" : "iframe")',
+  '      };',
+  '    }',
+  '',
+  '    // CASO 2: Processo já iniciado',
   '    try {',
-  '      var DF = dsWin.DatasetFactory, CT = dsWin.ConstraintType;',
   '      var c1 = DF.createConstraint("workflowProcessPK.processInstanceId", numProcess, numProcess, CT.MUST);',
   '      var c4 = DF.createConstraint("sqlLimit", "300", "300", CT.MUST);',
   '      var dataset = DF.getDataset("workflowProcess", ["processId", "version", "status", "requesterId", "startDateProcess", "endDateProcess", "companyId", "cardIndexDocumentId", "cardDocumentId"], [c1, c4], null);',
@@ -164,42 +267,43 @@ var DATASET_HELPERS = [
   '          stage: "empty",',
   '          numProcess: numProcess,',
   '          workflowView: wfInfo,',
-    '          page: page,',
-    '          message: "Consulta ao workflowProcess retornou vazio para a solicitação " + numProcess + "."',
+  '          page: page,',
+  '          message: "Consulta ao workflowProcess retornou vazio para a solicitação " + numProcess + "."',
   '        };',
   '      }',
   '      var row = values[0];',
   '      var processMeta = {',
-    '        processId: firstText(cell(row, "processId"), wfInfo.processId),',
-    '        processDescription: wfInfo.processDescription,',
-    '        version: firstText(cell(row, "version"), wfInfo.processVersion),',
-    '        status: statusLabel(cell(row, "status")),',
-    '        requesterId: cell(row, "requesterId") != null ? String(cell(row, "requesterId")) : null,',
-    '        start: formatWhen(cell(row, "startDateProcess")),',
-    '        end: formatWhen(cell(row, "endDateProcess")),',
-    '        companyId: firstText(cell(row, "companyId"), cell(row, "workflowProcessPK.companyId"), wfInfo.companyId, page.companyId),',
-    '        currentMovto: firstText(page.currentMovto, wfInfo.currentMovto),',
-    '        taskUserId: firstText(page.taskUserId, wfInfo.taskUserId),',
-    '        managerMode: page.managerMode || null',
-    '      };',
-    '      return {',
-    '        ok: true,',
-    '        numProcess: numProcess,',
-    '        documentId: (row.cardDocumentId != null ? String(row.cardDocumentId) : null),',
-    '        cardIndexDocumentId: (row.cardIndexDocumentId != null ? String(row.cardIndexDocumentId) : null),',
-    '        process: processMeta,',
-    '        workflowView: wfInfo,',
-    '        page: page,',
-    '        frame: (dsWin === window ? "top" : "iframe")',
-    '      };',
+  '        processId: firstText(cell(row, "processId"), wfInfo.processId),',
+  '        processDescription: wfInfo.processDescription,',
+  '        version: firstText(cell(row, "version"), wfInfo.processVersion),',
+  '        status: statusLabel(cell(row, "status")),',
+  '        requesterId: cell(row, "requesterId") != null ? String(cell(row, "requesterId")) : null,',
+  '        start: formatWhen(cell(row, "startDateProcess")),',
+  '        end: formatWhen(cell(row, "endDateProcess")),',
+  '        companyId: firstText(cell(row, "companyId"), cell(row, "workflowProcessPK.companyId"), wfInfo.companyId, page.companyId, currentCompany),',
+  '        currentMovto: firstText(page.currentMovto, wfInfo.currentMovto),',
+  '        taskUserId: firstText(page.taskUserId, wfInfo.taskUserId),',
+  '        managerMode: page.managerMode || null',
+  '      };',
+  '      return {',
+  '        ok: true,',
+  '        isNew: false,',
+  '        numProcess: numProcess,',
+  '        documentId: (row.cardDocumentId != null ? String(row.cardDocumentId) : null),',
+  '        cardIndexDocumentId: (row.cardIndexDocumentId != null ? String(row.cardIndexDocumentId) : null),',
+  '        process: processMeta,',
+  '        workflowView: wfInfo,',
+  '        page: page,',
+  '        frame: (dsWin === window ? "top" : "iframe")',
+  '      };',
   '    } catch (e) {',
   '      return {',
   '        ok: false,',
   '        stage: "query",',
   '        numProcess: numProcess,',
   '        workflowView: wfInfo,',
-    '        page: page,',
-    '        message: "Erro na consulta ao dataset: " + (e && e.message ? e.message : String(e))',
+  '        page: page,',
+  '        message: "Erro na consulta ao dataset: " + (e && e.message ? e.message : String(e))',
   '      };',
   '    }',
   '  }'
@@ -245,6 +349,7 @@ function ctxGroup(title, rows) {
 function statusValueClass(status) {
   if (status === 'Aberto') { return 'is-open'; }
   if (status === 'Cancelado') { return 'is-cancel'; }
+  if (status === 'Não iniciada') { return 'is-warn'; }
   return '';
 }
 
@@ -286,7 +391,7 @@ function renderSolicitacao(result) {
     return;
   }
 
-  if (!result.ok && (result.stage === 'url' || !result.numProcess)) {
+  if (!result.ok && (result.stage === 'url' || (!result.numProcess && !result.isNew))) {
     status.textContent = '';
     render('solicitacao-output',
       '<div class="ctx-strip ctx-strip-empty">' +
@@ -314,7 +419,9 @@ function renderSolicitacao(result) {
   if (formText && wv.formVersion) { formText += ' v' + wv.formVersion; }
   else if (!formText && wv.formVersion) { formText = 'v' + wv.formVersion; }
   var ativText = '';
-  if (wv.sequence && wv.currentStateDescription) {
+  if (result.isNew) {
+    ativText = '0 · ' + (wv.currentStateDescription || 'Início');
+  } else if (wv.sequence && wv.currentStateDescription) {
     ativText = wv.sequence + ' · ' + wv.currentStateDescription;
   } else if (wv.sequence) {
     ativText = String(wv.sequence);
@@ -324,9 +431,12 @@ function renderSolicitacao(result) {
   var manager = String(meta.managerMode || '').toLowerCase();
   var isManager = manager === 'true' || manager === '1' || manager === 's' || manager === 'yes';
 
+  var numDisplay = result.isNew ? 'Não iniciada' : result.numProcess;
+  var numClass = 'is-strong' + (result.isNew ? ' is-warn' : '');
+
   var html = '<div class="ctx-board">' +
     ctxGroup('Solicitação',
-      ctxRow('Número', result.numProcess, 'is-strong') +
+      ctxRow('Número', numDisplay, numClass) +
       ctxRow('Situação', meta.status, statusValueClass(meta.status)) +
       ctxRow('Processo', meta.processId) +
       ctxRow('Descrição', meta.processDescription) +
@@ -339,7 +449,7 @@ function renderSolicitacao(result) {
     ) +
     ctxGroup('Formulário',
       ctxRow('Nome', formText) +
-      ctxRow('documentId', result.documentId) +
+      ctxRow('documentId', result.documentId || (result.isNew ? '(em criação)' : null)) +
       (result.cardIndexDocumentId && result.cardIndexDocumentId !== result.documentId
         ? ctxRow('Card index', result.cardIndexDocumentId) : '')
     ) +
@@ -357,7 +467,7 @@ function flowKey(result) {
   var meta = (result && result.process) || {};
   var wv = (result && result.workflowView) || {};
   return [
-    result && result.numProcess ? result.numProcess : '',
+    result && result.numProcess ? result.numProcess : (result && result.isNew ? 'new' : ''),
     meta.processId || '',
     meta.version != null ? meta.version : '',
     wv.sequence != null ? wv.sequence : ''
@@ -412,7 +522,7 @@ function buildFlowStartExpr(spec) {
     '  var jobs = dsWin.__FLUIG_DEBUG_DS__ || (dsWin.__FLUIG_DEBUG_DS__ = {});',
     '  jobs[spec.id] = { status: "pending" };',
     '  var DF = dsWin.DatasetFactory, CT = dsWin.ConstraintType;',
-    '  var needLinks = !!(spec.processId && spec.version && spec.sequence);',
+    '  var needLinks = !!(spec.processId && spec.version && (spec.sequence != null && spec.sequence !== ""));',
     '  var got = {};',
     '  var bagFail = {};',
     '  var bag = { tasks: [], links: [], states: [] };',
@@ -436,7 +546,11 @@ function buildFlowStartExpr(spec) {
     '      for (var l = 0; l < bag.links.length; l++) {',
     '        var link = bag.links[l];',
     '        var from = pick(link, ["initialStateSequence"]);',
-    '        if (from !== String(spec.sequence)) { continue; }',
+    '        if (spec.isNew) {',
+    '          if (from !== "0" && from !== "4" && from !== String(spec.sequence)) { continue; }',
+    '        } else {',
+    '          if (from !== String(spec.sequence)) { continue; }',
+    '        }',
     '        var dest = pick(link, ["finalStateSequence", "processLinkPK.finalStateSequence"]);',
     '        if (!dest || seenDest[dest]) { continue; }',
     '        seenDest[dest] = true;',
@@ -490,10 +604,21 @@ function buildFlowStartExpr(spec) {
     '    return DF.createConstraint(field, String(value), String(value), CT.MUST);',
     '  }',
     '  var cap = DF.createConstraint("sqlLimit", "200", "200", CT.MUST);',
-    '  query("processTask", null, [must("processTaskPK.processInstanceId", spec.numProcess), cap], "tasks");',
-    '  if (needLinks) {',
-    '    query("processLink", null, [must("processLinkPK.processId", spec.processId), must("processLinkPK.version", spec.version), must("initialStateSequence", spec.sequence), cap], "links");',
-    '    query("processState", null, [must("processStatePK.processId", spec.processId), must("processStatePK.version", spec.version), cap], "states");',
+    '  if (spec.isNew) {',
+    '    got.tasks = true;',
+    '    bag.tasks = [];',
+    '    if (needLinks) {',
+    '      query("processLink", null, [must("processLinkPK.processId", spec.processId), must("processLinkPK.version", spec.version), cap], "links");',
+    '      query("processState", null, [must("processStatePK.processId", spec.processId), must("processStatePK.version", spec.version), cap], "states");',
+    '    } else {',
+    '      finish();',
+    '    }',
+    '  } else {',
+    '    query("processTask", null, [must("processTaskPK.processInstanceId", spec.numProcess), cap], "tasks");',
+    '    if (needLinks) {',
+    '      query("processLink", null, [must("processLinkPK.processId", spec.processId), must("processLinkPK.version", spec.version), must("initialStateSequence", spec.sequence), cap], "links");',
+    '      query("processState", null, [must("processStatePK.processId", spec.processId), must("processStatePK.version", spec.version), cap], "states");',
+    '    }',
     '  }',
     '  setTimeout(function () {',
     '    if (!got.tasks) { done("tasks", []); }',
@@ -527,7 +652,7 @@ function buildFlowPollExpr(id) {
 function startFlowLoad(result) {
   var meta = result.process || {};
   var wv = result.workflowView || {};
-  if (!result.numProcess) { return; }
+  if (!result.numProcess && !result.isNew) { return; }
   var key = flowKey(result);
   if (flowCache && flowCacheKey === key) {
     result.flow = flowCache;
@@ -540,11 +665,13 @@ function startFlowLoad(result) {
   var token = ++flowToken;
   var spec = {
     id: 'flow-' + Date.now(),
-    numProcess: String(result.numProcess),
+    isNew: !!result.isNew,
+    numProcess: result.numProcess ? String(result.numProcess) : '',
     processId: meta.processId ? String(meta.processId) : '',
     version: meta.version != null ? String(meta.version) : '',
-    sequence: wv.sequence != null ? String(wv.sequence) : '',
-    currentMovto: meta.currentMovto != null ? String(meta.currentMovto) : ''
+    sequence: wv.sequence != null ? String(wv.sequence) : (result.isNew ? '0' : ''),
+    currentMovto: meta.currentMovto != null ? String(meta.currentMovto) : (result.isNew ? '0' : ''),
+    taskUserId: meta.taskUserId ? String(meta.taskUserId) : ''
   };
   evalInPage(buildFlowStartExpr(spec), { track: true })
     .then(function (started) {
@@ -637,7 +764,12 @@ function loadSolicitacao(isRetry) {
       // Se o documentId ja resolveu mas os metadados do ECM.workflowView
       // (formDescription / sequence) ainda nao chegaram via AJAX, faz mais
       // algumas tentativas silenciosas para preencher o cabeçalho completo.
-      if (result && result.ok && !(result.workflowView && result.workflowView.formDescription)) {
+      // Em solicitacoes nao iniciadas (isNew), evita loops desnecessarios quando
+      // formDescription for nula e processId/processDescription ja foram obtidos.
+      var shouldRetryFormDesc = !(result && result.ok && result.isNew) && !(result && result.workflowView && result.workflowView.formDescription);
+      var shouldRetryNewProc = result && result.ok && result.isNew && (!result.process || !result.process.processId || !result.process.processDescription);
+
+      if (result && result.ok && (shouldRetryFormDesc || shouldRetryNewProc)) {
         scheduleSolicitacaoRetry();
       } else {
         cancelSolicitacaoRetry();

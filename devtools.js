@@ -79,6 +79,10 @@ var LOG_HOOK_EXPR = [
 
 function detectFluig(callback) {
   chrome.devtools.inspectedWindow.eval(FINGERPRINT_EXPR, function (result, exceptionInfo) {
+    if (chrome.runtime && chrome.runtime.lastError) {
+      callback(null);
+      return;
+    }
     if (exceptionInfo && (exceptionInfo.isError || exceptionInfo.isException)) {
       callback(null);
       return;
@@ -88,7 +92,9 @@ function detectFluig(callback) {
 }
 
 function installLogHook() {
-  chrome.devtools.inspectedWindow.eval(LOG_HOOK_EXPR, function () {});
+  chrome.devtools.inspectedWindow.eval(LOG_HOOK_EXPR, function () {
+    if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
+  });
 }
 
 function check() {
@@ -102,7 +108,9 @@ function check() {
     }
     if (!panelCreated) {
       panelCreated = true;
-      chrome.devtools.panels.create('Fluig devtools', null, 'panel.html', function () {});
+      chrome.devtools.panels.create('Fluig devtools', null, 'panel.html', function () {
+        if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
+      });
     }
   });
 }
@@ -123,9 +131,15 @@ function poll() {
 
 poll();
 
-// Navegacao: a pagina nova zera o hook -> reinstalar. Reinicia o poll.
+// Navegacao: a pagina nova zera o hook -> reinstalar. Reinicia o poll com pequeno debounce
+// para aguardar o motor V8 instanciar o Execution Context da nova pagina.
+var navDebounceTimer = null;
 chrome.devtools.network.onNavigated.addListener(function () {
   hookInstalledForThisPage = false;
   attempts = 0;
-  poll();
+  if (navDebounceTimer) { clearTimeout(navDebounceTimer); }
+  navDebounceTimer = setTimeout(function () {
+    navDebounceTimer = null;
+    poll();
+  }, 350);
 });
