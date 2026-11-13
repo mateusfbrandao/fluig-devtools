@@ -1,6 +1,6 @@
 # Fluig devtools
 
-Painel do Chrome DevTools (F12) para depurar páginas da plataforma TOTVS Fluig. Versão **1.0.0**.
+Painel do Chrome DevTools (F12) para depurar páginas da plataforma TOTVS Fluig. Versão **1.0.1**.
 
 A extensão evita o trabalho manual de atravessar iframes, decifrar nomes dinâmicos de campos e colar scripts no console. O painel só aparece quando a página tem os objetos globais `WCMAPI` ou `FLUIGC`. Fora do Fluig, ela fica inerte.
 
