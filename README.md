@@ -32,6 +32,14 @@ Nomes de campo são resolvidos nas formas que o Fluig usa:
 - linha de tabela pai-filho com sufixo `___N` (`item___1`)
 - modo visualização, em que o valor fica no texto de um `<span>`
 
+## Segurança e Privacidade
+
+- **Processo 100% Local:** Todo o processamento ocorre exclusivamente na aba inspecionada do navegador. A extensão não coleta, transmite nem armazena telemetria, credenciais ou dados em servidores externos.
+- **Sem Gravação em Produção:** Alterações em campos de formulários atuam estritamente no DOM em memória (volátil). A extensão não executa gravação no banco de dados do Fluig. Um recarregamento da página (F5) descarta qualquer alteração.
+- **Operações Somente Leitura:** Consultas de datasets e inspeção de processos utilizam apenas a sessão já autenticada do usuário ativo e operam em modo somente leitura.
+- **Privilégios Mínimos (Manifest V3):** Zero permissões de rede abusivas, armazenamento persistente ou `<all_urls>`.
+- **Inerte fora do Fluig:** O painel permanece totalmente inativo até que os objetos globais `WCMAPI` ou `FLUIGC` sejam detectados.
+
 ## Requisitos
 
 - Google Chrome 88 ou superior (Manifest V3)
@@ -51,9 +59,9 @@ Depois de atualizar os arquivos, clique em **Recarregar** no cartão da extensã
 
 ## Limitações
 
-- A aba **Rede Fluig** e as chamadas incluídas no dump só veem requisições feitas com o DevTools aberto.
-- A consulta de dataset usa a sessão de quem está logado e é somente leitura.
-- Valores alterados no formulário existem só na página atual. Um recarregamento descarta a alteração.
+- **Escopo de Rede:** A aba **Rede Fluig** e as chamadas incluídas no dump monitoram exclusivamente as requisições XHR/Fetch realizadas na página com o painel do DevTools aberto.
+- **Modo Volátil (DOM):** Alterações em campos de formulários refletem estritamente no DOM em memória e são descartadas no próximo recarregamento da página (F5). A extensão não possui mecanismos de escrita, gravação ou persistência no backend do Fluig.
+- **Sessão e Permissões:** Consultas de dataset e inspeções respeitam estritamente o escopo de privilégios e a sessão ativa do usuário logado na plataforma.
 
 ## Estrutura
 
