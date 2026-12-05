@@ -47,6 +47,12 @@ Nomes de campo são resolvidos nas formas que o Fluig usa:
 
 ## Instalação
 
+### Chrome Web Store
+
+Instale diretamente pela página da extensão na [Chrome Web Store](https://chromewebstore.google.com/detail/fnabbgjmgphompfdekgmaflfldpocmde?utm_source=item-share-github).
+
+### Manual (modo desenvolvedor)
+
 1. Abra `chrome://extensions`.
 2. Ative o **Modo do desenvolvedor**.
 3. Clique em **Carregar sem compactação**.
