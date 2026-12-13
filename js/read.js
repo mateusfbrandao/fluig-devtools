@@ -5,6 +5,12 @@
 // UI — Ler campo
 // ---------------------------------------------------------------------------
 
+function readFormatErr(err) {
+  if (typeof formatErr === 'function') { return formatErr(err); }
+  try { return (err && (err.message || err.description)) || JSON.stringify(err) || String(err); }
+  catch (e) { return String(err); }
+}
+
 function readField() {
   var typed = document.getElementById('read-field').value.trim();
   if (!typed) {
@@ -93,12 +99,12 @@ function readField() {
           .then(function (row) { renderRow(row, rowTarget.name); })
           .catch(function (exceptionInfo) {
             var el = document.getElementById('read-row');
-            if (el) { el.innerHTML = '<span class="err">Erro ao ler a linha: ' + esc(JSON.stringify(exceptionInfo)) + '</span>'; }
+            if (el) { el.innerHTML = '<span class="err">Erro ao ler a linha: ' + esc(readFormatErr(exceptionInfo)) + '</span>'; }
           });
       }
     })
     .catch(function (exceptionInfo) {
-      render('read-output', '<span class="err">Erro ao avaliar na página: ' + esc(JSON.stringify(exceptionInfo)) + '</span>');
+      render('read-output', '<span class="err">Erro ao avaliar na página: ' + esc(readFormatErr(exceptionInfo)) + '</span>');
     });
 }
 

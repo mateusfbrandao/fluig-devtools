@@ -27,8 +27,9 @@ var TARGET_SVG = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16
 function copyText(text) {
   var str = String(text != null ? text : '');
   var ok = false;
+  var ta = null;
   try {
-    var ta = document.createElement('textarea');
+    ta = document.createElement('textarea');
     ta.value = str;
     ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
@@ -48,49 +49,55 @@ function copyText(text) {
     ta.select();
     ta.setSelectionRange(0, str.length);
     ok = document.execCommand('copy');
-    document.body.removeChild(ta);
   } catch (e) {
     ok = false;
+  } finally {
+    if (ta && ta.parentNode) {
+      try { ta.parentNode.removeChild(ta); } catch (e2) {}
+    }
   }
   return ok;
 }
 
 // Copia texto e dá feedback visual no botão (troca o ícone ou texto por Copiado por 1.2s).
+// Prioriza cópia síncrona via execCommand para preservar o user-gesture no painel DevTools.
 function copyWithFeedback(text, btn) {
   var str = String(text != null ? text : '');
-  if (navigator.clipboard && navigator.clipboard.writeText) {
+  var ok = copyText(str);
+  if (ok) {
+    flashCopied(btn);
+    return;
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     navigator.clipboard.writeText(str)
       .then(function () { flashCopied(btn); })
-      .catch(function () {
-        var ok = copyText(str);
-        if (ok) { flashCopied(btn); }
-      });
-  } else {
-    var ok = copyText(str);
-    if (ok) { flashCopied(btn); }
+      .catch(function () {});
   }
 }
 
 function flashCopied(btn) {
-  if (!btn) { return; }
+  if (!btn || !btn.classList) { return; }
   var isTextBtn = btn.classList.contains('btn-icon-text') || (!btn.classList.contains('btn-icon') && btn.tagName === 'BUTTON');
   var textTarget = null;
   if (isTextBtn) {
     var span = btn.querySelector ? btn.querySelector('span') : null;
     textTarget = span || btn;
     if (btn._flashPrevText == null) {
-      btn._flashPrevText = textTarget.textContent;
+      btn._flashPrevText = textTarget.textContent != null ? String(textTarget.textContent) : '';
+      btn._flashTextTarget = textTarget;
     }
-    textTarget.textContent = 'Copiado!';
+    (btn._flashTextTarget || textTarget).textContent = 'Copiado!';
   }
   btn.classList.add('copied');
   if (btn._flashTimer) { clearTimeout(btn._flashTimer); }
   btn._flashTimer = setTimeout(function () {
     btn._flashTimer = null;
     btn.classList.remove('copied');
-    if (textTarget && btn._flashPrevText != null) {
-      textTarget.textContent = btn._flashPrevText;
+    var target = btn._flashTextTarget || textTarget;
+    if (target && btn._flashPrevText != null) {
+      target.textContent = btn._flashPrevText;
       btn._flashPrevText = null;
+      btn._flashTextTarget = null;
     }
   }, 1200);
 }

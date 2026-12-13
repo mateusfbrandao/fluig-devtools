@@ -24,35 +24,36 @@ var LOG_HOOK_EXPR = [
   '  var MAX = 300;',
   '  var installed = 0;',
   '  for (var i = 0; i < wins.length; i++) {',
-  '    var w = wins[i];',
-  '    try {',
-  '      if (w.__FLUIG_DEBUG_HOOK__) { continue; }',
-  '      var buf = w.__FLUIG_DEBUG_LOGS__ = (w.__FLUIG_DEBUG_LOGS__ || []);',
-  '      var push = function (level, msg) { try { buf.push({ level: level, msg: msg }); if (buf.length > MAX) { buf.shift(); } } catch (e) {} };',
-  '      var serialize = function (args) {',
-  '        var parts = [];',
-  '        for (var k = 0; k < args.length; k++) {',
-  '          var a = args[k];',
-  '          try { parts.push(typeof a === "string" ? a : JSON.stringify(a)); }',
-  '          catch (e) { try { parts.push(String(a)); } catch (e2) { parts.push("[unserializable]"); } }',
+  '    (function (w) {',
+  '      try {',
+  '        if (w.__FLUIG_DEBUG_HOOK__) { return; }',
+  '        var buf = w.__FLUIG_DEBUG_LOGS__ = (w.__FLUIG_DEBUG_LOGS__ || []);',
+  '        var push = function (level, msg) { try { buf.push({ level: level, msg: msg }); if (buf.length > MAX) { buf.shift(); } } catch (e) {} };',
+  '        var serialize = function (args) {',
+  '          var parts = [];',
+  '          for (var k = 0; k < args.length; k++) {',
+  '            var a = args[k];',
+  '            try { parts.push(typeof a === "string" ? a : JSON.stringify(a)); }',
+  '            catch (e) { try { parts.push(String(a)); } catch (e2) { parts.push("[unserializable]"); } }',
+  '          }',
+  '          return parts.join(" ");',
+  '        };',
+  '        var levels = ["log", "info", "warn", "error", "debug"];',
+  '        for (var j = 0; j < levels.length; j++) {',
+  '          (function (level) {',
+  '            try {',
+  '              var orig = w.console && w.console[level];',
+  '              if (typeof orig !== "function") { return; }',
+  '              w.console[level] = function () { push(level, serialize(arguments)); try { return orig.apply(this, arguments); } catch (e) {} };',
+  '            } catch (e) {}',
+  '          })(levels[j]);',
   '        }',
-  '        return parts.join(" ");',
-  '      };',
-  '      var levels = ["log", "info", "warn", "error", "debug"];',
-  '      for (var j = 0; j < levels.length; j++) {',
-  '        (function (level) {',
-  '          try {',
-  '            var orig = w.console && w.console[level];',
-  '            if (typeof orig !== "function") { return; }',
-  '            w.console[level] = function () { push(level, serialize(arguments)); try { return orig.apply(this, arguments); } catch (e) {} };',
-  '          } catch (e) {}',
-  '        })(levels[j]);',
-  '      }',
-  '      try { w.addEventListener("error", function (ev) { push("error", "[onerror] " + (ev && ev.message ? ev.message : "")); }); } catch (e) {}',
-  '      try { w.addEventListener("unhandledrejection", function (ev) { push("error", "[unhandledrejection] " + (ev ? String(ev.reason) : "")); }); } catch (e) {}',
-  '      w.__FLUIG_DEBUG_HOOK__ = true;',
-  '      installed++;',
-  '    } catch (e) {}',
+  '        try { w.addEventListener("error", function (ev) { push("error", "[onerror] " + (ev && ev.message ? ev.message : "")); }); } catch (e) {}',
+  '        try { w.addEventListener("unhandledrejection", function (ev) { push("error", "[unhandledrejection] " + (ev ? String(ev.reason) : "")); }); } catch (e) {}',
+  '        w.__FLUIG_DEBUG_HOOK__ = true;',
+  '        installed++;',
+  '      } catch (e) {}',
+  '    })(wins[i]);',
   '  }',
   '  return { installed: installed, frames: wins.length };',
   '})()'
@@ -124,7 +125,10 @@ function buildDumpExpr() {
     '',
     '      var childMatch = String(raw).match(/___(\\d+)$/);',
     '      var table = null;',
-    '      try { var t = node.closest ? node.closest("table[tablename]") : null; if (t) { table = t.getAttribute("tablename"); } } catch (e) {}',
+    '      try {',
+    '        var t = node.closest ? (node.closest("table[tablename]") || node.closest("table[id]")) : null;',
+    '        if (t) { table = t.getAttribute("tablename") || t.id || null; }',
+    '      } catch (e) {}',
     '      var disabled = /^_/.test(String(nm || "")) || /^_/.test(String(id || "")) || !!node.disabled;',
     '      var readOnly = !!node.readOnly;',
     '',
@@ -401,7 +405,14 @@ function dumpFields() {
       status.innerHTML = '<span class="ok">' + esc(parts.join(' · ')) + '</span>';
     });
   }).catch(function (exceptionInfo) {
-    status.innerHTML = '<span class="err">Erro ao coletar: ' + esc(JSON.stringify(exceptionInfo)) + '</span>';
+    var msg;
+    if (typeof formatErr === 'function') {
+      msg = formatErr(exceptionInfo);
+    } else {
+      try { msg = (exceptionInfo && (exceptionInfo.message || exceptionInfo.description)) || JSON.stringify(exceptionInfo) || String(exceptionInfo); }
+      catch (e) { msg = String(exceptionInfo); }
+    }
+    status.innerHTML = '<span class="err">Erro ao coletar: ' + esc(msg) + '</span>';
   });
 }
 

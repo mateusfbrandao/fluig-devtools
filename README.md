@@ -13,7 +13,7 @@ Tudo roda na aba inspecionada. A extensão não pede permissão de rede, armazen
 | **Processo** | Número, código, descrição e versão do processo, situação, solicitante, início e fim, formulário, atividade atual, responsáveis, destinos seguintes e a trilha de movimentos (atividade, data, hora, responsável), somente leitura. Sem solicitação, indica a aba Formulário. Eventos de processo rodam no servidor e não aparecem no cliente. |
 | **Formulário** | Lista campos simples e tabelas pai-filho. Lê, localiza e altera o valor no DOM. A leitura de zoom mostra valor gravado, texto exibido e dataset, sem abrir a lupa e sem consultar o dataset. No topo, mostra nome, versão, id do formulário, id da ficha e empresa quando a página tem ficha. Abaixo, lista os cinco eventos do formulário como presente ou ausente. Se o Fluig devolver o catálogo, omite os scripts. Se o catálogo não vier, lista também os scripts carregados. |
 | **Widget** | Instâncias SuperWidget da página: código, instanceId, slot, classes, bindings, métodos e configurações em texto. Não chama `init` nem handlers. |
-| **Consultar Dataset** | Consulta somente leitura com `DatasetFactory.getDataset` (nome, colunas, ordenação e filtros), na sessão de quem está logado. |
+| **Consultar Dataset** | Executa `DatasetFactory.getDataset` (nome, colunas, ordenação e filtros) com a sessão autenticada do usuário. No cliente, bloqueia apenas `dsSetCardValue` e pede confirmação para nomes sugestivos de escrita; datasets customizados executam código server-side. |
 | **Rede Fluig** | Chamadas de dataset e REST capturadas com o DevTools aberto. Filtra por tipo, oculta ruído interno do portal e permite inspecionar cada chamada. |
 | **Dump JSON** | Exporta campos, tabelas, logs do console, contexto da solicitação e chamadas de rede, para colar numa IA. Dados sensíveis podem ser mascarados. |
 
@@ -50,7 +50,7 @@ Nomes de campo são resolvidos nas formas que o Fluig usa:
 
 - **Processo 100% Local:** Todo o processamento ocorre exclusivamente na aba inspecionada do navegador. A extensão não coleta, transmite nem armazena telemetria, credenciais ou dados em servidores externos.
 - **Sem Gravação em Produção:** Alterações em campos de formulários atuam estritamente no DOM em memória (volátil). A extensão não executa gravação no banco de dados do Fluig. Um recarregamento da página (F5) descarta qualquer alteração.
-- **Operações Somente Leitura:** Consultas de datasets e inspeção de processos utilizam apenas a sessão já autenticada do usuário ativo e operam em modo somente leitura.
+- **Sessão Autenticada e Escopo de Escrita:** Inspeções de processo, formulário e widget são somente leitura no cliente. Na aba **Consultar Dataset**, a chamada usa `DatasetFactory.getDataset` com a sessão autenticada do usuário e bloqueia apenas `dsSetCardValue` no cliente (exibindo confirmação para nomes sugestivos de mutação); não há garantia técnica de imutabilidade server-side para datasets customizados.
 - **Privilégios Mínimos (Manifest V3):** Zero permissões de rede abusivas, armazenamento persistente ou `<all_urls>`.
 - **Inerte fora do Fluig:** O painel permanece totalmente inativo até que os objetos globais `WCMAPI` ou `FLUIGC` sejam detectados.
 
@@ -80,19 +80,38 @@ Depois de atualizar os arquivos, clique em **Recarregar** no cartão da extensã
 ## Limitações
 
 - **Escopo de Rede:** A aba **Rede Fluig** e as chamadas incluídas no dump monitoram exclusivamente as requisições XHR/Fetch realizadas na página com o painel do DevTools aberto.
-- **Modo Volátil (DOM):** Alterações em campos de formulários refletem estritamente no DOM em memória e são descartadas no próximo recarregamento da página (F5). A extensão não possui mecanismos de escrita, gravação ou persistência no backend do Fluig.
+- **Modo Volátil (DOM) e Datasets:** Alterações em campos de formulários refletem estritamente no DOM em memória e são descartadas no próximo recarregamento da página (F5). Já a aba **Consultar Dataset** invoca `DatasetFactory.getDataset` na sessão do usuário — bloqueando apenas `dsSetCardValue` no cliente —, de modo que datasets customizados executam seu código server-side normalmente.
 - **Sessão e Permissões:** Consultas de dataset e inspeções respeitam estritamente o escopo de privilégios e a sessão ativa do usuário logado na plataforma.
+
+## Testes e Empacotamento
+
+Os testes usam o runner nativo do Node.js (`node:test`), sem dependências npm no repositório:
+
+```bash
+for f in devtools.js js/*.js; do node --check "$f" || exit 1; done
+node --test tests/*.test.js
+```
+
+Para gerar a pasta descomprimida (`dist/pkg/`) e o pacote para envio à Chrome Web Store (`dist/fluig-devtools-<versão>.zip`), execute:
+
+```bash
+./scripts/package.sh
+```
+
+O script valida os arquivos referenciados por `manifest.json`, `devtools.html`, `panel.html` e `css/panel.css`, roda `node --check` e `node --test tests/*.test.js` (pode ser pulado com `--skip-tests`), remove `update_url`/`key` na cópia empacotada e compacta JS/CSS/HTML via `esbuild` (`npx`).
 
 ## Estrutura
 
 ```text
 manifest.json          Manifest V3 e página do DevTools
-devtools.html          Página oculta que carrega devtools.js
-devtools.js            Detecta o Fluig e cria o painel
+devtools.html          Página oculta que carrega js/form-events.js e devtools.js
+devtools.js            Detecta o Fluig, instala hook de eventos e cria o painel
 panel.html             Interface do painel
-css/panel.css          Tema escuro do painel
+css/panel.css          Estilos e tokens do painel (claro e escuro)
 js/                    Leitura da página, abas e comunicação via eval
 icons/                 Ícones da extensão
+tests/                 Suíte de testes unitários e de contrato (node:test)
+scripts/package.sh     Validação, minificação e empacotamento para distribuição
 ```
 
 A comunicação com a página usa `chrome.devtools.inspectedWindow.eval`. A busca no DOM percorre o documento principal e os iframes de mesma origem, inclusive o `pageworkflowview`.

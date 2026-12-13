@@ -264,13 +264,35 @@ function buildFocusWidgetExpr(frameIndex, rootId) {
     '        } catch (e) {}',
     '      }',
     '      doScroll();',
-    '      setTimeout(doScroll, 80);',
-    '      var prevOutline = node.style.outline;',
-    '      var prevBoxShadow = node.style.boxShadow;',
+    '      if (node.__fluigScrollTimer) { try { clearTimeout(node.__fluigScrollTimer); } catch (e) {} }',
+    '      node.__fluigScrollTimer = setTimeout(function () {',
+    '        node.__fluigScrollTimer = null;',
+    '        doScroll();',
+    '      }, 80);',
+    '      if (!node.__fluigFocusActive) {',
+    '        node.__fluigFocusActive = true;',
+    '        node.__fluigOrigOutline = node.style.outline != null ? node.style.outline : "";',
+    '        node.__fluigOrigOutlineOffset = node.style.outlineOffset != null ? node.style.outlineOffset : "";',
+    '        node.__fluigOrigBoxShadow = node.style.boxShadow != null ? node.style.boxShadow : "";',
+    '      }',
+    '      if (node.__fluigFocusTimer) {',
+    '        try { clearTimeout(node.__fluigFocusTimer); } catch (e) {}',
+    '        node.__fluigFocusTimer = null;',
+    '      }',
     '      node.style.outline = "3px solid #016a71";',
+    '      node.style.outlineOffset = "2px";',
     '      node.style.boxShadow = "0 0 12px rgba(1, 106, 113, 0.6)";',
-    '      setTimeout(function () {',
-    '        try { node.style.outline = prevOutline; node.style.boxShadow = prevBoxShadow; } catch (e) {}',
+    '      node.__fluigFocusTimer = setTimeout(function () {',
+    '        try {',
+    '          node.style.outline = node.__fluigOrigOutline;',
+    '          node.style.outlineOffset = node.__fluigOrigOutlineOffset;',
+    '          node.style.boxShadow = node.__fluigOrigBoxShadow;',
+    '          delete node.__fluigFocusActive;',
+    '          delete node.__fluigOrigOutline;',
+    '          delete node.__fluigOrigOutlineOffset;',
+    '          delete node.__fluigOrigBoxShadow;',
+    '          delete node.__fluigFocusTimer;',
+    '        } catch (e) {}',
     '      }, 2200);',
     '      return { ok: true, visible: true };',
     '    } catch (e) {',
@@ -432,17 +454,33 @@ function focusWidget(index, btn) {
   var widgets = (widgetScan && Array.isArray(widgetScan.widgets)) ? widgetScan.widgets : [];
   var w = widgets[index];
   if (!w || !w.id) { return; }
-  var prev = btn ? btn.innerHTML : '';
-  if (btn) { btn.innerHTML = '<span>Localizando…</span>'; }
+  var seq = 0;
+  if (btn) {
+    if (btn._focusOrigHtml == null) {
+      btn._focusOrigHtml = btn.innerHTML != null ? String(btn.innerHTML) : '';
+    }
+    btn._focusSeq = (btn._focusSeq || 0) + 1;
+    seq = btn._focusSeq;
+    btn.innerHTML = '<span>Localizando…</span>';
+  }
+  function restoreBtn() {
+    if (!btn || btn._focusSeq !== seq) { return; }
+    if (btn._focusOrigHtml != null) {
+      btn.innerHTML = btn._focusOrigHtml;
+      btn._focusOrigHtml = null;
+    }
+  }
   evalInPage(buildFocusWidgetExpr(w.frameIndex, w.id))
     .then(function (res) {
-      if (btn) { btn.innerHTML = prev; }
+      if (btn && btn._focusSeq !== seq) { return; }
+      restoreBtn();
       if (!res || !res.ok) {
         widgetSetStatus('<span class="err">' + esc((res && res.reason) || 'Não foi possível localizar.') + '</span>');
       }
     })
     .catch(function (err) {
-      if (btn) { btn.innerHTML = prev; }
+      if (btn && btn._focusSeq !== seq) { return; }
+      restoreBtn();
       widgetSetStatus('<span class="err">Erro ao localizar: ' + esc(formatErr(err)) + '</span>');
     });
 }

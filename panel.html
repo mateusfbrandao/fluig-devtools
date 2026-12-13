@@ -102,6 +102,7 @@
     <div id="tab-dados" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-dados" hidden>
     <section>
       <h2 class="visually-hidden">Consultar Dataset</h2>
+      <p class="muted">Executa <code>DatasetFactory.getDataset</code> no servidor com a sessão autenticada do usuário. Apenas <code>dsSetCardValue</code> é bloqueado no cliente; datasets customizados podem executar operações no servidor.</p>
       <div class="field-row">
         <div class="ac-wrap">
           <div class="search">
@@ -109,7 +110,7 @@
               <circle cx="7" cy="7" r="4.25" />
               <path d="M10.3 10.3 14 14" />
             </svg>
-            <input id="ds-name" type="text" placeholder="nome do dataset (ex: colleague)" autocomplete="off" title="Consulta somente leitura na sessão de quem está logado" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ds-name-ac" />
+            <input id="ds-name" type="text" placeholder="nome do dataset (ex: colleague)" autocomplete="off" title="Consulta via DatasetFactory.getDataset na sessão autenticada do usuário" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ds-name-ac" />
             <button id="btn-ds-clear" type="button" class="btn-input-clear" title="Limpar campo" hidden aria-label="Limpar campo">&times;</button>
           </div>
           <div id="ds-name-ac" class="ac-box" role="listbox"></div>

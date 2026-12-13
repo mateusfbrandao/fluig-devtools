@@ -82,14 +82,25 @@ document.addEventListener('click', function (e) {
 });
 
 // Captura de alteracoes com debounce para salvar snapshots de Undo nos textareas
-var taDebounceTimer = null;
+var taDebounceTimers = Object.create(null);
+function clearTextareaDebounceTimers() {
+  var keys = Object.keys(taDebounceTimers);
+  for (var i = 0; i < keys.length; i++) {
+    clearTimeout(taDebounceTimers[keys[i]]);
+  }
+  taDebounceTimers = Object.create(null);
+}
 document.addEventListener('input', function (e) {
   var target = e.target;
-  if (!target || (!target.classList.contains('match-textarea') && !target.classList.contains('dg-inspector-textarea'))) {
+  if (!target || !target.id || (!target.classList.contains('match-textarea') && !target.classList.contains('dg-inspector-textarea'))) {
     return;
   }
-  clearTimeout(taDebounceTimer);
-  taDebounceTimer = setTimeout(function () {
+  var id = target.id;
+  if (taDebounceTimers[id]) {
+    clearTimeout(taDebounceTimers[id]);
+  }
+  taDebounceTimers[id] = setTimeout(function () {
+    delete taDebounceTimers[id];
     recordTextareaSnapshot(target);
   }, 250);
 });
@@ -223,6 +234,8 @@ function readPageSignature() {
 function showNonFluigState() {
   if (typeof cancelSolicitacaoRetry === 'function') { cancelSolicitacaoRetry(); }
   if (typeof cancelFieldBrowserRetry === 'function') { cancelFieldBrowserRetry(); }
+  clearTextareaDebounceTimers();
+  if (typeof clearTextareaHistory === 'function') { clearTextareaHistory(); }
   invalidateFieldIndex();
   if (typeof browserFields !== 'undefined') { browserFields = []; }
   if (typeof browserRows !== 'undefined') { browserRows = []; }
@@ -402,6 +415,8 @@ chrome.devtools.network.onNavigated.addListener(function () {
   invalidateFieldIndex();
   if (typeof cancelSolicitacaoRetry === 'function') { cancelSolicitacaoRetry(); }
   if (typeof cancelFieldBrowserRetry === 'function') { cancelFieldBrowserRetry(); }
+  clearTextareaDebounceTimers();
+  if (typeof clearTextareaHistory === 'function') { clearTextareaHistory(); }
   if (typeof flowToken !== 'undefined') { flowToken++; }
   if (typeof historyToken !== 'undefined') { historyToken++; }
   if (typeof formMetaToken !== 'undefined') { formMetaToken++; }

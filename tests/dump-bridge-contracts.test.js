@@ -298,6 +298,151 @@ describe('Contratos das expressoes injetadas', () => {
     assert.equal(singleCtx.__FLUIG_DEBUG_LOGS__[0].msg, 'unico');
   });
 
+  it('LOG_HOOK_EXPR isola __FLUIG_DEBUG_LOGS__ por frame quando ha 2 frames distintos', () => {
+    const extCtx = createExtensionContext(['js/bridge.js', 'js/ui-utils.js', 'js/dump-sanitize.js', 'js/dump-network.js', 'js/dump.js']);
+    const expr = extCtx.LOG_HOOK_EXPR;
+
+    const topCalls = [];
+    const childCalls = [];
+    const childWin = {
+      document: {},
+      console: {
+        log(...args) { childCalls.push(['log', ...args]); },
+        info(...args) { childCalls.push(['info', ...args]); },
+        warn(...args) { childCalls.push(['warn', ...args]); },
+        error(...args) { childCalls.push(['error', ...args]); },
+        debug(...args) { childCalls.push(['debug', ...args]); }
+      },
+      addEventListener() {}
+    };
+
+    const pageCtx = createPageContext({
+      frames: [childWin],
+      console: {
+        log(...args) { topCalls.push(['log', ...args]); },
+        info(...args) { topCalls.push(['info', ...args]); },
+        warn(...args) { topCalls.push(['warn', ...args]); },
+        error(...args) { topCalls.push(['error', ...args]); },
+        debug(...args) { topCalls.push(['debug', ...args]); }
+      }
+    });
+
+    const res = vm.runInContext(expr, pageCtx);
+    assert.equal(res.frames, 2);
+    assert.equal(res.installed, 2);
+
+    pageCtx.console.log('msg-topo');
+    childWin.console.warn('msg-filho');
+
+    assert.equal(topCalls.length, 1);
+    assert.equal(childCalls.length, 1);
+    assert.equal(pageCtx.__FLUIG_DEBUG_LOGS__.length, 1);
+    assert.equal(pageCtx.__FLUIG_DEBUG_LOGS__[0].level, 'log');
+    assert.equal(pageCtx.__FLUIG_DEBUG_LOGS__[0].msg, 'msg-topo');
+    assert.equal(childWin.__FLUIG_DEBUG_LOGS__.length, 1);
+    assert.equal(childWin.__FLUIG_DEBUG_LOGS__[0].level, 'warn');
+    assert.equal(childWin.__FLUIG_DEBUG_LOGS__[0].msg, 'msg-filho');
+  });
+
+  it('buildFocusElementExpr preserva e restaura outline original apos cliques duplos rapidos', () => {
+    const extCtx = createExtensionContext(['js/bridge.js', 'js/page-find.js']);
+    const expr = extCtx.buildFocusElementExpr('campo_foco');
+    assert.doesNotThrow(() => new vm.Script(expr));
+
+    const el = createElementStub('input', 'campo_foco');
+    el.setAttribute('name', 'campo_foco');
+    el.offsetParent = {};
+    el.style.outline = '2px dashed #abc';
+    el.style.outlineOffset = '4px';
+    el.style.boxShadow = '0 0 1px #000';
+    el.style.transition = 'all 100ms';
+
+    let nextTimerId = 1;
+    const activeTimers = new Map();
+    const clearedIds = [];
+
+    const pageCtx = createPageContext({
+      querySelectorAll(sel) {
+        if (sel === 'input, select, textarea, span[name]') { return [el]; }
+        return [];
+      },
+      setTimeout(fn, delay) {
+        const id = nextTimerId++;
+        activeTimers.set(id, { fn, delay });
+        return id;
+      },
+      clearTimeout(id) {
+        clearedIds.push(id);
+        activeTimers.delete(id);
+      }
+    });
+
+    // Primeiro clique
+    const r1 = vm.runInContext(expr, pageCtx);
+    assert.equal(r1.ok, true);
+    assert.equal(el.style.outline, '3px solid #016a71');
+    assert.equal(el.__fluigOrigOutline, '2px dashed #abc');
+    assert.equal(el.__fluigOrigOutlineOffset, '4px');
+    const firstFocusTimerId = el.__fluigFocusTimer;
+    assert.ok(firstFocusTimerId != null);
+
+    // Segundo clique rapido antes de o timer expirar
+    const r2 = vm.runInContext(expr, pageCtx);
+    assert.equal(r2.ok, true);
+    assert.equal(clearedIds.includes(firstFocusTimerId), true);
+    assert.notEqual(el.__fluigFocusTimer, firstFocusTimerId);
+    assert.equal(el.__fluigOrigOutline, '2px dashed #abc');
+    assert.equal(el.style.outline, '3px solid #016a71');
+
+    // Executa todos os timers ainda ativos (o primeiro foco foi cancelado)
+    for (const entry of Array.from(activeTimers.values())) {
+      entry.fn();
+    }
+
+    assert.equal(el.style.outline, '2px dashed #abc');
+    assert.equal(el.style.outlineOffset, '4px');
+    assert.equal(el.style.boxShadow, '0 0 1px #000');
+    assert.equal(el.style.transition, 'all 100ms');
+    assert.equal(el.__fluigFocusTimer, undefined);
+    assert.equal(el.__fluigOrigOutline, undefined);
+  });
+
+  it('buildDumpExpr e buildFindExpr detectam tabela via table[tablename] ou table[id]', () => {
+    const extCtx = createExtensionContext([
+      'js/bridge.js',
+      'js/page-find.js',
+      'js/ui-utils.js',
+      'js/dump-sanitize.js',
+      'js/dump-network.js',
+      'js/dump.js'
+    ]);
+    const dumpExpr = extCtx.buildDumpExpr();
+    const findExpr = extCtx.buildFindExpr('item___1');
+    assert.doesNotThrow(() => new vm.Script(dumpExpr));
+    assert.doesNotThrow(() => new vm.Script(findExpr));
+
+    const tableById = createElementStub('table', 'tb_itens_id');
+    const inputInIdTable = createElementStub('input', 'item___1');
+    inputInIdTable.setAttribute('name', 'item___1');
+    inputInIdTable.value = 'abc';
+    inputInIdTable.closest = (sel) => (sel === 'table[id]' ? tableById : null);
+
+    const pageCtx = createPageContext({
+      querySelectorAll(sel) {
+        if (sel === 'input, select, textarea, span[name]') { return [inputInIdTable]; }
+        return [];
+      }
+    });
+
+    const dumpRes = vm.runInContext(dumpExpr, pageCtx);
+    assert.equal(dumpRes.entries.length, 1);
+    assert.equal(dumpRes.entries[0].table, 'tb_itens_id');
+
+    const findRes = vm.runInContext(findExpr, pageCtx);
+    assert.equal(findRes.matches.length, 1);
+    assert.equal(findRes.matches[0].table, 'tb_itens_id');
+  });
+
   it('buildFormEventsStartExpr compila e respeita skipCatalog e fallback de scripts', async () => {
     const extCtx = createExtensionContext(['js/form-events.js']);
 
@@ -462,6 +607,138 @@ describe('Contratos das expressoes injetadas', () => {
     assert.equal(done.status, 'ok');
     assert.deepEqual(Array.from(done.rows[0]), [1, 2]);
     assert.equal(childWin.__FLUIG_DEBUG_DS__, undefined);
+  });
+});
+
+describe('textarea-history.js e main.js (Undo/Redo multi-textarea e clearTextareaHistory)', () => {
+  it('clearTextareaHistory limpa o historico acumulado', () => {
+    const ctx = createExtensionContext(['js/ui-utils.js', 'js/textarea-history.js']);
+    const ta = createElementStub('textarea', 'match-val-match-card-0');
+    ta.value = 'v0';
+    ctx.initTextareaHistory(ta, 'v0');
+    ta.value = 'v1';
+    ctx.recordTextareaSnapshot(ta);
+
+    assert.equal(ctx.performUndo(ta), true);
+    assert.equal(ta.value, 'v0');
+    assert.equal(Object.keys(ctx.textareaHistory).length, 1);
+
+    ctx.clearTextareaHistory();
+    assert.equal(Object.keys(ctx.textareaHistory).length, 0);
+    assert.equal(ctx.performRedo(ta), false);
+  });
+
+  it('main.js mantem timers de debounce por textarea e limpa historico/timers em onNavigated', () => {
+    const { createDocumentStub, createChromeStub } = require('./helpers');
+    const doc = createDocumentStub({
+      autoCreateIds: [
+        'btn-dump',
+        'btn-copy-dump',
+        'btn-read-history',
+        'dump-opt-datasets',
+        'dump-opt-rest',
+        'dump-opt-responses',
+        'dump-opt-noise',
+        'dump-opt-logs',
+        'net-monitor-list',
+        'net-monitor-inspector',
+        'net-monitor-status',
+        'tab-btn-rede'
+      ]
+    });
+    const docListeners = new Map();
+    const origAdd = doc.addEventListener.bind(doc);
+    doc.addEventListener = (type, fn) => {
+      if (!docListeners.has(type)) { docListeners.set(type, []); }
+      docListeners.get(type).push(fn);
+      origAdd(type, fn);
+    };
+    doc.dispatchEvent = (ev) => {
+      for (const fn of (docListeners.get(ev.type) || [])) { fn(ev); }
+    };
+
+    const chrome = createChromeStub();
+    let nextTimerId = 1;
+    const activeTimers = new Map();
+    const clearedIds = [];
+
+    const ctx = createExtensionContext(
+      [
+        'js/bridge.js',
+        'js/ui-utils.js',
+        'js/textarea-history.js',
+        'js/dump-sanitize.js',
+        'js/dump-network.js',
+        'js/network-monitor.js',
+        'js/dump.js',
+        'js/solicitacao.js',
+        'js/form-events.js',
+        'js/main.js'
+      ],
+      {
+        document: doc,
+        chrome,
+        setTimeout(fn, delay) {
+          const id = nextTimerId++;
+          activeTimers.set(id, { fn, delay });
+          return id;
+        },
+        clearTimeout(id) {
+          clearedIds.push(id);
+          activeTimers.delete(id);
+        },
+        globals: {
+          dumpFields() {},
+          copyDump() {},
+          toggleHistory() {},
+          invalidateFieldIndex() {},
+          loadSolicitacao() {},
+          loadFieldBrowser() {}
+        }
+      }
+    );
+
+    const ta1 = createElementStub('textarea', 'match-val-match-card-0');
+    ta1.classList.add('match-textarea');
+    ta1.value = 'inicial1';
+    ctx.initTextareaHistory(ta1, 'inicial1');
+
+    const ta2 = createElementStub('textarea', 'match-val-match-card-1');
+    ta2.classList.add('match-textarea');
+    ta2.value = 'inicial2';
+    ctx.initTextareaHistory(ta2, 'inicial2');
+
+    // Edita dois textareas em < 250ms: ambos devem preservar seus timers independentes
+    ta1.value = 'editado1';
+    doc.dispatchEvent({ type: 'input', target: ta1 });
+    ta2.value = 'editado2';
+    doc.dispatchEvent({ type: 'input', target: ta2 });
+
+    const pendingIds = Object.keys(ctx.taDebounceTimers).map((k) => ctx.taDebounceTimers[k]);
+    assert.equal(pendingIds.length, 2);
+
+    for (const id of pendingIds) {
+      const entry = activeTimers.get(id);
+      assert.ok(entry);
+      entry.fn();
+      activeTimers.delete(id);
+    }
+
+    assert.equal(ctx.performUndo(ta1), true);
+    assert.equal(ta1.value, 'inicial1');
+    assert.equal(ctx.performUndo(ta2), true);
+    assert.equal(ta2.value, 'inicial2');
+
+    // Agenda novo debounce pendente e simula navegacao
+    ta1.value = 'pendente';
+    doc.dispatchEvent({ type: 'input', target: ta1 });
+    const pendingBeforeNav = ctx.taDebounceTimers[ta1.id];
+    assert.ok(pendingBeforeNav != null);
+
+    chrome._listeners.navigated[0]();
+    assert.equal(clearedIds.includes(pendingBeforeNav), true);
+    assert.equal(Object.keys(ctx.taDebounceTimers).length, 0);
+    assert.equal(Object.keys(ctx.textareaHistory).length, 0);
   });
 });
 

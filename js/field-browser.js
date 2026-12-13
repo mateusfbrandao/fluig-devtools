@@ -940,14 +940,51 @@ function copyTableRowJson(tableName, rowIdx, btn) {
     });
 }
 
+function clearFocusBtnTimers(btn) {
+  if (!btn) { return; }
+  if (btn._focusTimer) {
+    clearTimeout(btn._focusTimer);
+    btn._focusTimer = null;
+  }
+  if (btn._dangerTimer) {
+    clearTimeout(btn._dangerTimer);
+    btn._dangerTimer = null;
+  }
+}
+
+function restoreFocusBtn(btn) {
+  if (!btn) { return; }
+  clearFocusBtnTimers(btn);
+  if (btn.classList) {
+    btn.classList.remove('active');
+    btn.classList.remove('danger');
+  }
+  if (btn._focusOrigHtml != null) {
+    btn.innerHTML = btn._focusOrigHtml;
+    btn._focusOrigHtml = null;
+  }
+}
+
 function focusElementInPage(rawName, btn) {
   if (!rawName) { return; }
-  var prevHtml = btn ? btn.innerHTML : null;
-  if (btn) { btn.innerHTML = '<span>Localizando…</span>'; }
+  var seq = 0;
+  if (btn) {
+    clearFocusBtnTimers(btn);
+    if (btn.classList) {
+      btn.classList.remove('active');
+      btn.classList.remove('danger');
+    }
+    if (btn._focusOrigHtml == null) {
+      btn._focusOrigHtml = btn.innerHTML != null ? String(btn.innerHTML) : '';
+    }
+    btn._focusSeq = (btn._focusSeq || 0) + 1;
+    seq = btn._focusSeq;
+    btn.innerHTML = '<span>Localizando…</span>';
+  }
 
   evalInPage(buildFocusElementExpr(rawName))
     .then(function (res) {
-      if (btn) { btn.innerHTML = prevHtml; }
+      if (btn && btn._focusSeq !== seq) { return; }
       if (!res || !res.ok) {
         if (res && res.visible === false) {
           var fbHidden = findInlineFeedbackEl(btn);
@@ -955,29 +992,31 @@ function focusElementInPage(rawName, btn) {
             fbHidden.innerHTML = '<span class="err">' + esc((res && res.reason) || 'Campo oculto no formulário.') + '</span>';
           }
           if (btn) {
-            btn.classList.add('danger');
+            if (btn.classList) { btn.classList.add('danger'); }
             btn.innerHTML = '<span>Campo oculto no formulário</span>';
-            setTimeout(function () {
-              btn.classList.remove('danger');
-              btn.innerHTML = prevHtml;
+            clearFocusBtnTimers(btn);
+            btn._focusTimer = setTimeout(function () {
+              restoreFocusBtn(btn);
             }, 2500);
           }
           return;
         }
+        restoreFocusBtn(btn);
         showInlineActionError(btn, (res && res.reason) || 'Não foi possível localizar o elemento na página.');
         return;
       }
       if (btn) {
-        btn.classList.add('active');
+        if (btn.classList) { btn.classList.add('active'); }
         btn.innerHTML = '<span>✓ Localizado no formulário</span>';
-        setTimeout(function () {
-          btn.classList.remove('active');
-          btn.innerHTML = prevHtml;
+        clearFocusBtnTimers(btn);
+        btn._focusTimer = setTimeout(function () {
+          restoreFocusBtn(btn);
         }, 1800);
       }
     })
     .catch(function (err) {
-      if (btn) { btn.innerHTML = prevHtml; }
+      if (btn && btn._focusSeq !== seq) { return; }
+      restoreFocusBtn(btn);
       var errText = typeof formatErr === 'function' ? formatErr(err) : JSON.stringify(err);
       showInlineActionError(btn, 'Erro ao localizar elemento: ' + errText);
     });

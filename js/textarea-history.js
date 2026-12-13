@@ -5,7 +5,11 @@
 // Gerenciador de Undo / Redo para Textareas (.match-textarea, .dg-inspector-textarea)
 // ---------------------------------------------------------------------------
 
-var textareaHistory = {}; // elementId -> { stack: string[], index: number, initialValue: string, timer: null }
+var textareaHistory = Object.create(null); // elementId -> { stack: string[], index: number, initialValue: string, timer: null }
+
+function clearTextareaHistory() {
+  textareaHistory = Object.create(null);
+}
 
 function initTextareaHistory(el, initialValue) {
   if (!el || !el.id) { return; }
