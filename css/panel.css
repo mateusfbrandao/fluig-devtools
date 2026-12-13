@@ -1732,6 +1732,21 @@
       #solicitacao-output .form-events-note {
         margin-top: 10px;
       }
+      #solicitacao-output .ctx-hist {
+        margin-top: 14px;
+      }
+      #solicitacao-output .ctx-hist .ctx-row {
+        grid-template-columns: max-content minmax(0, 1fr);
+      }
+      #solicitacao-output .ctx-hist .ctx-row dt {
+        white-space: nowrap;
+      }
+      #solicitacao-output .ctx-hist-msg {
+        margin: 2px 0 0;
+        color: var(--graphite);
+        font-size: 12px;
+        line-height: 1.4;
+      }
       #form-events .browser-table-content dl {
         margin: 0;
       }

@@ -384,6 +384,185 @@ function processEventsNote() {
   return '<p class="form-events-note">Eventos de processo rodam no servidor e não aparecem no cliente. O envio visível no cliente é beforeSendValidate, listado na aba Formulário.</p>';
 }
 
+// Histórico de movimentos, somente leitura. A página devolve as linhas;
+// a junção fica no painel para poder ser testada sem Fluig.
+function doisDigitos(n) {
+  return (n < 10 ? '0' : '') + n;
+}
+
+function valorCampo(row, key) {
+  if (!row || !key) { return null; }
+  var direct = row[key];
+  if (direct != null && typeof direct !== 'object') { return direct; }
+  var parts = key.split('.');
+  if (parts.length < 2) { return null; }
+  var cur = row;
+  for (var i = 0; i < parts.length; i++) {
+    if (cur == null || typeof cur !== 'object') { return null; }
+    cur = cur[parts[i]];
+  }
+  if (cur == null || typeof cur === 'object') { return null; }
+  return cur;
+}
+
+function primeiroCampo(row, keys) {
+  for (var i = 0; i < keys.length; i++) {
+    var v = valorCampo(row, keys[i]);
+    if (v == null) { continue; }
+    var s = String(v).replace(/^\s+|\s+$/g, '');
+    if (s) { return s; }
+  }
+  return '';
+}
+
+function mesmaSequencia(a, b) {
+  if (a == null || b == null || a === '' || b === '') { return false; }
+  if (String(a) === String(b)) { return true; }
+  var na = Number(a);
+  var nb = Number(b);
+  return !isNaN(na) && !isNaN(nb) && na === nb;
+}
+
+function formatMovimentoQuando(movementDate, movementHour) {
+  var date = '';
+  var time = '';
+  var hourText = movementHour == null ? '' : String(movementHour).replace(/^\s+|\s+$/g, '');
+  if (hourText) { time = hourText; }
+  if (movementDate != null && movementDate !== '') {
+    var raw = typeof movementDate === 'number' ? String(movementDate) : String(movementDate).replace(/^\s+|\s+$/g, '');
+    if (/^\d{12,}$/.test(raw)) {
+      var d = new Date(Number(raw));
+      if (isNaN(d.getTime())) {
+        date = raw;
+      } else {
+        date = doisDigitos(d.getDate()) + '/' + doisDigitos(d.getMonth() + 1) + '/' + d.getFullYear();
+        if (!hourText && (d.getHours() || d.getMinutes())) {
+          time = doisDigitos(d.getHours()) + ':' + doisDigitos(d.getMinutes());
+        }
+      }
+    } else if (raw) {
+      date = raw;
+    }
+  }
+  return { date: date, time: time };
+}
+
+function atividadeDoMovimento(stateSequence, stateRows) {
+  var seq = stateSequence == null ? '' : String(stateSequence).replace(/^\s+|\s+$/g, '');
+  if (!seq) { return ''; }
+  var rows = stateRows || [];
+  var name = '';
+  for (var i = 0; i < rows.length; i++) {
+    var stateSeq = primeiroCampo(rows[i], ['processStatePK.sequence', 'sequence', 'stateSequence']);
+    if (!mesmaSequencia(stateSeq, seq)) { continue; }
+    name = primeiroCampo(rows[i], ['stateDescription', 'stateName']);
+    if (name) { break; }
+  }
+  if (name) { return seq + ' · ' + name; }
+  return seq;
+}
+
+function responsaveisDoMovimento(movementSequence, taskRows) {
+  var rows = taskRows || [];
+  var names = [];
+  for (var i = 0; i < rows.length; i++) {
+    var seq = primeiroCampo(rows[i], ['processTaskPK.movementSequence', 'movementSequence']);
+    if (!mesmaSequencia(seq, movementSequence)) { continue; }
+    var who = primeiroCampo(rows[i], ['colleagueName', 'colleagueId', 'processTaskPK.colleagueId']);
+    if (!who || names.indexOf(who) >= 0) { continue; }
+    names.push(who);
+  }
+  return names.join(', ');
+}
+
+function movimentoAtual(row, currentMovto) {
+  var active = primeiroCampo(row, ['active']).toLowerCase();
+  var ligado = active === 'true' || active === '1';
+  var seq = primeiroCampo(row, ['processHistoryPK.movementSequence', 'movementSequence']);
+  var corrente = currentMovto != null && String(currentMovto) !== '' && mesmaSequencia(seq, currentMovto);
+  return ligado || corrente;
+}
+
+function textoMovimento(mov) {
+  var parts = [];
+  if (!mov) { return ''; }
+  if (mov.activity) { parts.push(mov.activity); }
+  if (mov.date) { parts.push(mov.date); }
+  if (mov.time) { parts.push(mov.time); }
+  if (mov.responsible) { parts.push(mov.responsible); }
+  return parts.join(' · ');
+}
+
+function rotuloMovimento(mov) {
+  var seq = !mov || mov.sequence == null || mov.sequence === '' ? '' : String(mov.sequence);
+  var label = seq ? ('Movimento ' + seq) : 'Movimento';
+  if (mov && mov.current) { label += ' · atual'; }
+  return label;
+}
+
+function joinMovimentos(historyRows, taskRows, stateRows, currentMovto) {
+  var rows = Array.isArray(historyRows) ? historyRows : [];
+  var movements = [];
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i] || {};
+    var sequence = primeiroCampo(row, ['processHistoryPK.movementSequence', 'movementSequence']);
+    var stateSequence = primeiroCampo(row, ['stateSequence', 'processHistoryPK.stateSequence']);
+    var when = formatMovimentoQuando(valorCampo(row, 'movementDate'), valorCampo(row, 'movementHour'));
+    movements.push({
+      sequence: sequence,
+      activity: atividadeDoMovimento(stateSequence, stateRows),
+      date: when.date,
+      time: when.time,
+      responsible: responsaveisDoMovimento(sequence, taskRows),
+      current: movimentoAtual(row, currentMovto)
+    });
+  }
+  movements.sort(function (a, b) {
+    var na = Number(a.sequence);
+    var nb = Number(b.sequence);
+    var fa = a.sequence === '' || isNaN(na);
+    var fb = b.sequence === '' || isNaN(nb);
+    if (fa && fb) { return 0; }
+    if (fa) { return 1; }
+    if (fb) { return -1; }
+    return na - nb;
+  });
+  return {
+    truncated: rows.length >= 200,
+    movements: movements
+  };
+}
+
+function historicoCaixa(inner) {
+  return '<div class="ctx-group ctx-hist"><h3>Histórico</h3>' + inner + '</div>';
+}
+
+function historicoGroup(result) {
+  if (!result || !result.ok) { return ''; }
+  if (result.isNew) {
+    return historicoCaixa('<p class="ctx-hist-msg">Não há movimentação.</p>');
+  }
+  var hist = result.history;
+  if (!hist) {
+    return historicoCaixa('<p class="ctx-hist-msg">Lendo o histórico.</p>');
+  }
+  if (!hist.ok) {
+    return historicoCaixa('<p class="ctx-hist-msg">O histórico não veio.</p>');
+  }
+  var movements = hist.movements || [];
+  if (!movements.length) {
+    return historicoCaixa('<p class="ctx-hist-msg">Não há movimentação.</p>');
+  }
+  var rows = '';
+  for (var i = 0; i < movements.length; i++) {
+    var mov = movements[i];
+    var text = textoMovimento(mov) || 'sem detalhe';
+    rows += ctxRow(rotuloMovimento(mov), text);
+  }
+  var cut = hist.truncated ? '<p class="ctx-hist-msg">A lista foi cortada em 200 movimentos.</p>' : '';
+  return historicoCaixa('<dl>' + rows + '</dl>' + cut);
+}
+
 function renderSolicitacao(result) {
   var status = document.getElementById('solicitacao-status');
 
@@ -458,7 +637,7 @@ function renderSolicitacao(result) {
         ? ctxRow('Card index', result.cardIndexDocumentId) : '')
     ) +
     ctxGroup('Tarefa', tarefaRows(result, meta, ativText)) +
-    '</div>' + processEventsNote();
+    '</div>' + historicoGroup(result) + processEventsNote();
   render('solicitacao-output', html);
 }
 
@@ -466,6 +645,9 @@ var solicitacaoView = null;
 var flowToken = 0;
 var flowCacheKey = '';
 var flowCache = null;
+var historyToken = 0;
+var historyCacheKey = '';
+var historyCache = null;
 
 function flowKey(result) {
   var meta = (result && result.process) || {};
@@ -714,6 +896,240 @@ function startFlowLoad(result) {
     });
 }
 
+function historyKey(result) {
+  var meta = (result && result.process) || {};
+  return [
+    result && result.numProcess ? String(result.numProcess) : '',
+    meta.processId ? String(meta.processId) : '',
+    meta.version != null ? String(meta.version) : '',
+    meta.currentMovto != null ? String(meta.currentMovto) : ''
+  ].join('|');
+}
+
+function buildHistoryStartExpr(spec) {
+  return [
+    '(function () {',
+    PAGE_HELPERS,
+    '  var spec = ' + JSON.stringify(spec) + ';',
+    '  function plainScalar(v) {',
+    '    if (v == null || typeof v === "function") { return null; }',
+    '    if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") { return v; }',
+    '    if (typeof v === "object" && typeof v.getTime === "function") {',
+    '      try {',
+    '        var t = v.getTime();',
+    '        if (typeof t === "number" && !isNaN(t)) { return t; }',
+    '      } catch (e) {}',
+    '    }',
+    '    return null;',
+    '  }',
+    '  function plainRow(src, columns) {',
+    '    var out = {};',
+    '    function put(key, val) {',
+    '      if (!key || Object.prototype.hasOwnProperty.call(out, key)) { return; }',
+    '      var scalar = plainScalar(val);',
+    '      if (scalar != null) { out[key] = scalar; }',
+    '    }',
+    '    if (Array.isArray(src)) {',
+    '      var cols = columns || [];',
+    '      for (var i = 0; i < cols.length && i < src.length; i++) { put(cols[i], src[i]); }',
+    '      return out;',
+    '    }',
+    '    if (!src || typeof src !== "object") { return out; }',
+    '    var seen = {};',
+    '    var keys = [];',
+    '    function addKey(key) {',
+    '      if (!key || seen[key]) { return; }',
+    '      seen[key] = true;',
+    '      keys.push(key);',
+    '    }',
+    '    var cols2 = columns || [];',
+    '    for (var c = 0; c < cols2.length; c++) { addKey(cols2[c]); }',
+    '    for (var k in src) {',
+    '      if (Object.prototype.hasOwnProperty.call(src, k)) { addKey(k); }',
+    '    }',
+    '    for (var j = 0; j < keys.length; j++) {',
+    '      var key = keys[j];',
+    '      var val;',
+    '      try { val = src[key]; } catch (e1) { continue; }',
+    '      if (val && typeof val === "object" && typeof val.getTime !== "function" && !Array.isArray(val)) {',
+    '        for (var k2 in val) {',
+    '          if (!Object.prototype.hasOwnProperty.call(val, k2)) { continue; }',
+    '          var child;',
+    '          try { child = val[k2]; } catch (e2) { continue; }',
+    '          put(key + "." + k2, child);',
+    '        }',
+    '      } else {',
+    '        put(key, val);',
+    '      }',
+    '    }',
+    '    return out;',
+    '  }',
+    '  function isDataset(data) {',
+    '    if (!data) { return false; }',
+    '    var content = data;',
+    '    if (data.content && (data.content.values || data.content.columns)) { content = data.content; }',
+    '    return !!(content && (Array.isArray(content.values) || Array.isArray(content.columns)));',
+    '  }',
+    '  function plainRows(data) {',
+    '    if (!isDataset(data)) { return []; }',
+    '    var content = data;',
+    '    if (data.content && (data.content.values || data.content.columns)) { content = data.content; }',
+    '    var values = Array.isArray(content.values) ? content.values : [];',
+    '    var columns = [];',
+    '    if (Array.isArray(content.columns)) {',
+    '      for (var c = 0; c < content.columns.length; c++) {',
+    '        var col = content.columns[c];',
+    '        if (typeof col === "string") { columns.push(col); }',
+    '        else if (col && col.name) { columns.push(String(col.name)); }',
+    '      }',
+    '    }',
+    '    var out = [];',
+    '    var max = values.length > 200 ? 200 : values.length;',
+    '    for (var r = 0; r < max; r++) { out.push(plainRow(values[r], columns)); }',
+    '    return out;',
+    '  }',
+    '  var wins = collectWindows(window, [], 0);',
+    '  var dsWin = null;',
+    '  for (var i = 0; i < wins.length; i++) {',
+    '    try { if (wins[i].DatasetFactory && typeof wins[i].DatasetFactory.getDataset === "function") { dsWin = wins[i]; break; } } catch (e) {}',
+    '  }',
+    '  if (!dsWin) { return { ok: false, message: "DatasetFactory indisponível." }; }',
+    '  var jobs = dsWin.__FLUIG_DEBUG_DS__ || (dsWin.__FLUIG_DEBUG_DS__ = {});',
+    '  jobs[spec.id] = { status: "pending" };',
+    '  var DF = dsWin.DatasetFactory, CT = dsWin.ConstraintType;',
+    '  var needStates = !!(spec.processId && spec.version);',
+    '  var got = {};',
+    '  var bagFail = {};',
+    '  var bag = { history: [], tasks: [], states: [] };',
+    '  var finished = false;',
+    '  function finish() {',
+    '    if (finished) { return; }',
+    '    finished = true;',
+    '    if (bagFail.history) { jobs[spec.id] = { status: "error" }; return; }',
+    '    jobs[spec.id] = { status: "ok", history: bag.history || [], tasks: bag.tasks || [], states: bag.states || [] };',
+    '  }',
+    '  function done(key, rows, failed) {',
+    '    if (finished || got[key]) { return; }',
+    '    got[key] = true;',
+    '    bag[key] = rows || [];',
+    '    if (failed) { bagFail[key] = true; }',
+    '    if (key === "history" && failed) { finish(); return; }',
+    '    if (got.history && got.tasks && got.states) { finish(); }',
+    '  }',
+    '  if (!needStates) { got.states = true; bag.states = []; }',
+    '  function query(name, constraints, key) {',
+    '    if (finished) { return; }',
+    '    var syncTaken = false;',
+    '    try {',
+    '      var ret = DF.getDataset(name, null, constraints, null, {',
+    '        success: function (data) { if (!syncTaken) { done(key, plainRows(data), false); } },',
+    '        error: function () { if (!syncTaken) { done(key, [], true); } }',
+    '      });',
+    '      var syncRows = plainRows(ret);',
+    '      if (syncRows.length) { syncTaken = true; done(key, syncRows, false); }',
+    '    } catch (e) {',
+    '      try {',
+    '        var ret2 = DF.getDataset(name, null, constraints, null);',
+    '        if (isDataset(ret2)) { done(key, plainRows(ret2), false); }',
+    '        else { done(key, [], true); }',
+    '      } catch (e2) { done(key, [], true); }',
+    '    }',
+    '  }',
+    '  function must(field, value) {',
+    '    return DF.createConstraint(field, String(value), String(value), CT.MUST);',
+    '  }',
+    '  function cap() {',
+    '    return DF.createConstraint("sqlLimit", "200", "200", CT.MUST);',
+    '  }',
+    '  query("processHistory", [must("processHistoryPK.processInstanceId", spec.numProcess), cap()], "history");',
+    '  query("processTask", [must("processTaskPK.processInstanceId", spec.numProcess), cap()], "tasks");',
+    '  if (needStates) {',
+    '    query("processState", [must("processStatePK.processId", spec.processId), must("processStatePK.version", spec.version), cap()], "states");',
+    '  }',
+    '  setTimeout(function () {',
+    '    if (!got.history) { done("history", [], true); }',
+    '    if (!got.tasks) { done("tasks", [], true); }',
+    '    if (!got.states) { done("states", [], true); }',
+    '  }, 7000);',
+    '  return { ok: true, id: spec.id };',
+    '})()'
+  ].join('\n');
+}
+
+function applyHistory(key, token, history) {
+  if (token !== historyToken) { return; }
+  historyCacheKey = key;
+  historyCache = history;
+  if (solicitacaoView && historyKey(solicitacaoView) === key) {
+    solicitacaoView.history = history;
+    renderSolicitacao(solicitacaoView);
+  }
+}
+
+function startHistoryLoad(result) {
+  if (!result || !result.ok || result.isNew || !result.numProcess) { return; }
+  var key = historyKey(result);
+  if (historyCache && historyCacheKey === key) {
+    result.history = historyCache;
+    renderSolicitacao(result);
+    return;
+  }
+  if (historyCacheKey === key) { return; }
+  historyCacheKey = key;
+  historyCache = null;
+  var token = ++historyToken;
+  var meta = result.process || {};
+  var spec = {
+    id: 'hist-' + Date.now(),
+    numProcess: String(result.numProcess),
+    processId: meta.processId ? String(meta.processId) : '',
+    version: meta.version != null && String(meta.version) !== '' ? String(meta.version) : ''
+  };
+  var currentMovto = meta.currentMovto != null ? String(meta.currentMovto) : '';
+  evalInPage(buildHistoryStartExpr(spec), { track: true })
+    .then(function (started) {
+      if (token !== historyToken) { return; }
+      if (!started || !started.ok) {
+        applyHistory(key, token, { ok: false });
+        return;
+      }
+      var attempts = 0;
+      function poll() {
+        if (token !== historyToken) { return; }
+        attempts++;
+        evalInPage(buildFlowPollExpr(spec.id))
+          .then(function (job) {
+            if (token !== historyToken) { return; }
+            if (job && job.status === 'ok') {
+              var joined = joinMovimentos(job.history, job.tasks, job.states, currentMovto);
+              applyHistory(key, token, {
+                ok: true,
+                movements: joined.movements,
+                truncated: joined.truncated
+              });
+              return;
+            }
+            if (job && job.status === 'error') {
+              applyHistory(key, token, { ok: false });
+              return;
+            }
+            if (attempts < 40) { setTimeout(poll, 200); return; }
+            applyHistory(key, token, { ok: false });
+          })
+          .catch(function () {
+            if (token !== historyToken) { return; }
+            if (attempts < 40) { setTimeout(poll, 200); return; }
+            applyHistory(key, token, { ok: false });
+          });
+      }
+      poll();
+    })
+    .catch(function () {
+      if (token !== historyToken) { return; }
+      applyHistory(key, token, { ok: false });
+    });
+}
+
 var solicitacaoRetryTimer = null;
 var solicitacaoRetryCount = 0;
 var SOLICITACAO_MAX_RETRIES = 25;
@@ -746,6 +1162,9 @@ function loadSolicitacao(isRetry) {
     flowToken++;
     flowCacheKey = '';
     flowCache = null;
+    historyToken++;
+    historyCacheKey = '';
+    historyCache = null;
     status.textContent = 'atualizando';
   }
 
@@ -763,7 +1182,10 @@ function loadSolicitacao(isRetry) {
       solicitacaoView = result;
       renderSolicitacao(result);
       if (typeof noteFormMetaFromProcess === 'function') { noteFormMetaFromProcess(); }
-      if (result && result.ok) { startFlowLoad(result); }
+      if (result && result.ok) {
+        startFlowLoad(result);
+        startHistoryLoad(result);
+      }
 
       // Se o documentId ja resolveu mas os metadados do ECM.workflowView
       // (formDescription / sequence) ainda nao chegaram via AJAX, faz mais
