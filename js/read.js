@@ -21,7 +21,7 @@ function readField() {
         return;
       }
 
-      if (!result.matches || result.matches.length === 0) {
+      if (!Array.isArray(result.matches) || result.matches.length === 0) {
         render('read-output',
           '<div class="row"><span class="k">Campo</span><code>' + esc(result.typed) + '</code></div>' +
           '<div class="row"><span class="k">Resultado</span><span class="err">não encontrado</span></div>' +
@@ -33,16 +33,17 @@ function readField() {
         return;
       }
 
+      var matchCount = Number(result.matches.length) || 0;
       var html =
         '<div class="row"><span class="k">Campo</span><code>' + esc(result.typed) + '</code>' +
-        ' <span class="muted">(' + result.matches.length + ' ocorrência(s))</span></div>';
+        ' <span class="muted">(' + esc(matchCount) + ' ocorrência(s))</span></div>';
 
       result.matches.forEach(function (m, idx) {
         var focusBtn = m.visible !== false
           ? '<button type="button" class="btn-icon-text" data-focus-elem="' + esc(m.name).replace(/"/g, '&quot;') + '" title="Rolar e destacar no formulário">' +
               TARGET_SVG + '<span>Localizar</span>' +
             '</button>'
-          : '<span class="muted" style="font-size:11px;">(oculto)</span>';
+          : '<span class="muted text-xs">(oculto)</span>';
 
         var mEscName = esc(m.name).replace(/"/g, '&quot;');
         var cardId = 'match-card-' + idx;
@@ -50,9 +51,9 @@ function readField() {
         html +=
           '<div class="match" id="' + cardId + '">' +
           '<div class="match-editor-head">' +
-          '<div style="display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap;">' +
-          '<span class="k" style="min-width:auto; margin-right:2px;">name</span><code>' + esc(m.name) + '</code>' +
-          '<button type="button" class="btn-icon" data-copy="' + mEscName + '" title="Copiar nome do campo">' + COPY_SVG + '</button> ' + matchTags(m) +
+          '<div class="inline-flex-wrap-sm">' +
+          '<span class="k k-compact">name</span><code>' + esc(m.name) + '</code>' +
+          '<button type="button" class="btn-icon" data-copy="' + mEscName + '" title="Copiar nome do campo" aria-label="Copiar nome do campo ' + mEscName + '">' + COPY_SVG + '</button> ' + matchTags(m) +
           '</div>' +
           '<div class="match-editor-acts">' +
           '<button type="button" class="primary" data-match-apply-dom="' + mEscName + '" data-card-id="' + cardId + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
@@ -62,7 +63,7 @@ function readField() {
           '</div></div>' +
           '<textarea class="match-textarea" id="match-val-' + cardId + '" placeholder="(vazio)">' + esc(m.value || '') + '</textarea>' +
           renderZoomLines(m.zoom) +
-          '<div class="match-feedback" id="match-status-' + cardId + '"></div>' +
+          '<div class="match-feedback" id="match-status-' + cardId + '" aria-live="polite"></div>' +
           '</div>';
       });
 
@@ -107,20 +108,21 @@ function renderRow(row, queriedName) {
   var el = document.getElementById('read-row');
   if (!el) { return; }
 
-  if (!row || !row.fields || !row.fields.length) {
+  if (!row || !Array.isArray(row.fields) || !row.fields.length) {
     el.innerHTML = '<p class="muted">Não encontrei os demais campos desta linha.</p>';
     return;
   }
 
-  var rowKeyAttr = esc((row.table || '') + ':' + (row.child || '')).replace(/"/g, '&quot;');
+  var rowKeyAttr = esc((row.table || '') + ':' + (row.child || ''));
+  var fieldCount = Number(row.fields.length) || 0;
   var html =
-    '<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:4px;">' +
-    '<p style="margin:0;"><strong>Linha completa</strong></p>' +
+    '<div class="row-head-inline">' +
+    '<p class="m-0"><strong>Linha completa</strong></p>' +
     '<button type="button" data-copy-row="' + rowKeyAttr + '" title="Copiar JSON com todas as células desta linha">Copiar Linha JSON</button>' +
     '</div>' +
     '<div class="row"><span class="k">tabela</span><code>' + esc(row.table) + '</code> ' +
     '<span class="tag">linha ' + esc(row.child) + '</span> ' +
-    '<span class="muted">(' + row.fields.length + ' campo(s))</span></div>' +
+    '<span class="muted">(' + esc(fieldCount) + ' campo(s))</span></div>' +
     '<div class="match">';
 
   row.fields.forEach(function (f) {

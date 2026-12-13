@@ -15,8 +15,108 @@ if (browserFilterInput) {
 }
 document.getElementById('btn-browser-reload').addEventListener('click', reloadFieldBrowser);
 document.getElementById('field-browser-body').addEventListener('keydown', function (e) {
+  if (!e.target || !e.target.closest) { return; }
+
+  // Escape no textarea do inspector devolve o foco para a celula selecionada no grid
+  if (e.key === 'Escape' && e.target.classList && e.target.classList.contains('dg-inspector-textarea')) {
+    var gridWrap = e.target.closest('.dg-grid-wrap[data-dg-table]');
+    var selCell = gridWrap ? gridWrap.querySelector('.dg-cell.selected') : null;
+    if (selCell && typeof selCell.focus === 'function') {
+      e.preventDefault();
+      selCell.focus();
+    }
+    return;
+  }
+
+  // Enter / Espaco na faixa de tabela pai-filho
+  var band = e.target.closest('[data-toggle-table]');
+  if (band && e.target === band) {
+    if (e.key !== 'Enter' && e.key !== ' ') { return; }
+    e.preventDefault();
+    toggleBrowserTable(band.getAttribute('data-toggle-table'));
+    return;
+  }
+
+  // Navegacao e edicao por teclado nas celulas do DataGrid
+  var elCell = e.target.closest('[data-dg-cell]');
+  if (elCell && e.target === elCell) {
+    if (e.key === 'Enter' || e.key === 'F2') {
+      e.preventDefault();
+      if (!elCell.classList.contains('selected')) {
+        selectDataGridCell(elCell);
+      }
+      var tName = elCell.getAttribute('data-dg-cell');
+      var ta = document.getElementById('dg-val-' + tName);
+      if (ta && typeof ta.focus === 'function') { ta.focus(); }
+      return;
+    }
+    if (e.key === ' ') {
+      e.preventDefault();
+      selectDataGridCell(elCell);
+      elCell.focus({ preventScroll: true });
+      return;
+    }
+
+    var isNavKey = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' || e.key === 'ArrowDown' ||
+      e.key === 'Home' || e.key === 'End';
+    if (!isNavKey) { return; }
+
+    var tr = elCell.closest('tr');
+    var tbody = tr ? tr.parentElement : null;
+    if (!tr || !tbody) { return; }
+
+    var rowCells = Array.prototype.slice.call(tr.querySelectorAll('.dg-cell'));
+    var colPos = rowCells.indexOf(elCell);
+    var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+    var rowPos = rows.indexOf(tr);
+    if (colPos < 0 || rowPos < 0) { return; }
+
+    var nextCell = null;
+    if (e.key === 'ArrowLeft') {
+      nextCell = colPos > 0 ? rowCells[colPos - 1] : null;
+    } else if (e.key === 'ArrowRight') {
+      nextCell = colPos < rowCells.length - 1 ? rowCells[colPos + 1] : null;
+    } else if (e.key === 'ArrowUp') {
+      if (rowPos > 0) {
+        var upCells = rows[rowPos - 1].querySelectorAll('.dg-cell');
+        nextCell = upCells[colPos] || null;
+      }
+    } else if (e.key === 'ArrowDown') {
+      if (rowPos < rows.length - 1) {
+        var downCells = rows[rowPos + 1].querySelectorAll('.dg-cell');
+        nextCell = downCells[colPos] || null;
+      }
+    } else if (e.key === 'Home') {
+      if (e.ctrlKey || e.metaKey) {
+        nextCell = rows[0].querySelectorAll('.dg-cell')[0] || null;
+      } else {
+        nextCell = rowCells[0] || null;
+      }
+    } else if (e.key === 'End') {
+      if (e.ctrlKey || e.metaKey) {
+        var lastRowCells = rows[rows.length - 1].querySelectorAll('.dg-cell');
+        nextCell = lastRowCells[lastRowCells.length - 1] || null;
+      } else {
+        nextCell = rowCells[rowCells.length - 1] || null;
+      }
+    }
+
+    e.preventDefault();
+    if (nextCell) {
+      selectDataGridCell(nextCell);
+      try { nextCell.focus({ preventScroll: true }); }
+      catch (eFocus) { nextCell.focus(); }
+      if (nextCell.scrollIntoView) {
+        nextCell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+    return;
+  }
+
+  // Enter / Espaco nas linhas de campos simples / resumo de colunas
   if (e.key !== 'Enter' && e.key !== ' ') { return; }
-  var row = e.target.closest && e.target.closest('[data-browse-read]');
+  var row = e.target.closest('[data-browse-read]');
   if (!row || e.target !== row) { return; }
   e.preventDefault();
   readFromBrowser(row.getAttribute('data-browse-read'));
@@ -34,47 +134,18 @@ document.getElementById('field-browser-body').addEventListener('click', function
   // Alternancia de modo da tabela (linhas vs colunas)
   var modeBtn = e.target.closest('[data-tbl-mode]');
   if (modeBtn) {
-    var parts = modeBtn.getAttribute('data-tbl-mode').split(':');
-    setBrowserTableMode(parts[0], parts[1]);
+    var rawMode = modeBtn.getAttribute('data-tbl-mode') || '';
+    var sepIdx = rawMode.lastIndexOf(':');
+    var tblName = sepIdx >= 0 ? rawMode.slice(0, sepIdx) : rawMode;
+    var mode = sepIdx >= 0 ? rawMode.slice(sepIdx + 1) : '';
+    if (tblName && mode) { setBrowserTableMode(tblName, mode); }
     return;
   }
 
   // Selecao de celula no DataGrid (estilo DataGrip)
   var elCell = e.target.closest('[data-dg-cell]');
   if (elCell) {
-    var tName = elCell.getAttribute('data-dg-cell');
-    var rowIdx = elCell.getAttribute('data-dg-row');
-    var colName = elCell.getAttribute('data-dg-col');
-    var rawName = elCell.getAttribute('data-dg-raw');
-    var cellType = elCell.getAttribute('data-dg-type');
-    var cellDisabled = elCell.getAttribute('data-dg-disabled') === 'true';
-    var cellReadOnly = elCell.getAttribute('data-dg-readonly') === 'true';
-
-    // Encontra o valor real indexado
-    var foundVal = '';
-    var foundZoom = null;
-    for (var bi = 0; bi < browserRows.length; bi++) {
-      var br = browserRows[bi];
-      if (br.name === rawName || (br.child === rowIdx && br.logical === colName)) {
-        foundVal = br.value;
-        foundZoom = br.zoom || null;
-        if (!cellReadOnly && br.readOnly) { cellReadOnly = true; }
-        break;
-      }
-    }
-    browserSelectedCells[tName] = {
-      rowIdx: rowIdx,
-      colName: colName,
-      rawName: rawName,
-      value: foundVal,
-      type: cellType,
-      disabled: cellDisabled,
-      readOnly: cellReadOnly,
-      zoom: foundZoom
-    };
-    renderFieldBrowser();
-    var ta = document.getElementById('dg-val-' + tName);
-    if (ta) { initTextareaHistory(ta, foundVal); }
+    selectDataGridCell(elCell);
     return;
   }
 
@@ -82,7 +153,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
   var elApplyDom = e.target.closest('[data-dg-apply-dom]');
   if (elApplyDom) {
     var tName = elApplyDom.getAttribute('data-dg-apply-dom');
-    var selected = browserSelectedCells[tName];
+    var selected = hasOwn(browserSelectedCells, tName) ? browserSelectedCells[tName] : null;
     if (!selected) { return; }
     var ta = document.getElementById('dg-val-' + tName);
     var newVal = ta ? ta.value : '';
@@ -113,19 +184,13 @@ document.getElementById('field-browser-body').addEventListener('click', function
           table: tName || '',
           zoom: !!selected.zoom
         });
-        // Atualiza o valor no index em memoria
-        for (var bi = 0; bi < browserRows.length; bi++) {
-          if (browserRows[bi].name === selected.rawName || (browserRows[bi].child === selected.rowIdx && browserRows[bi].logical === selected.colName)) {
-            browserRows[bi].value = readBackVal;
-            if (browserRows[bi].zoom && selected.zoom) {
-              browserRows[bi].zoom = selected.zoom;
-            }
-            break;
-          }
-        }
-        renderFieldBrowser();
-        var newStatus = document.getElementById('dg-status-' + tName);
-        if (newStatus) { newStatus.innerHTML = '<span class="ok">✓ Valor aplicado no DOM com sucesso!</span>'; }
+        applyIncrementalCellUpdate(
+          tName,
+          selected,
+          readBackVal,
+          selected.zoom,
+          '<span class="ok">✓ Valor aplicado no DOM com sucesso!</span>'
+        );
       })
       .catch(function (err) {
         if (statusEl) { statusEl.innerHTML = '<span class="err">Erro: ' + esc(formatErr(err)) + '</span>'; }
@@ -137,7 +202,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
   var elReloadCell = e.target.closest('[data-dg-reload-cell]');
   if (elReloadCell) {
     var tName = elReloadCell.getAttribute('data-dg-reload-cell');
-    var selected = browserSelectedCells[tName];
+    var selected = hasOwn(browserSelectedCells, tName) ? browserSelectedCells[tName] : null;
     if (!selected) { return; }
     var statusEl = document.getElementById('dg-status-' + tName);
     if (statusEl) { statusEl.innerHTML = '<span class="muted">Lendo valor atual…</span>'; }
@@ -148,16 +213,16 @@ document.getElementById('field-browser-body').addEventListener('click', function
         if (matches.length > 0) {
           selected.value = matches[0].value;
           selected.zoom = matches[0].zoom || null;
-          for (var bi = 0; bi < browserRows.length; bi++) {
-            if (browserRows[bi].name === selected.rawName || (browserRows[bi].child === selected.rowIdx && browserRows[bi].logical === selected.colName)) {
-              browserRows[bi].value = matches[0].value;
-              browserRows[bi].zoom = matches[0].zoom || null;
-              break;
-            }
+          if (typeof matches[0].visible === 'boolean') {
+            selected.visible = matches[0].visible;
           }
-          renderFieldBrowser();
-          var newStatus = document.getElementById('dg-status-' + tName);
-          if (newStatus) { newStatus.innerHTML = '<span class="ok">✓ Valor atualizado do DOM.</span>'; }
+          applyIncrementalCellUpdate(
+            tName,
+            selected,
+            matches[0].value,
+            selected.zoom,
+            '<span class="ok">✓ Valor atualizado do DOM.</span>'
+          );
         } else {
           if (statusEl) { statusEl.innerHTML = '<span class="err">Campo não encontrado na página.</span>'; }
         }

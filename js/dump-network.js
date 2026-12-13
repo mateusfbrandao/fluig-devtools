@@ -111,7 +111,7 @@ function parseJsonSafe(text) {
 }
 
 function mapConstraint(c) {
-  if (!c) { return c; }
+  if (!c || typeof c !== 'object') { return null; }
   var type = c._type != null ? c._type : c.type;
   return {
     field: c._field != null ? c._field : c.fieldName,
@@ -125,19 +125,26 @@ function mapConstraint(c) {
 // Extrai nome/fields/constraints/order do dataset a partir do corpo (POST
 // /datasets) ou da query (?datasetId=). Tolerante: campos ausentes ficam de fora.
 function parseDatasetCall(entry) {
-  var url = entry.request.url;
-  var body = parseJsonSafe(entry.request.postData && entry.request.postData.text);
+  var req = (entry && entry.request) || {};
+  var url = req.url || '';
+  var body = parseJsonSafe(req.postData && req.postData.text);
+  if (body && (typeof body !== 'object' || Array.isArray(body))) { body = null; }
   var info = {};
   var name = (body && (body.name || body.datasetId)) || netQueryParam(url, 'datasetId');
   if (!name) {
     var m = netPathOf(url).match(/\/datasets?\/([^\/]+)$/i);
-    if (m && !/^(datasets?|search|handle)$/i.test(m[1])) { name = decodeURIComponent(m[1]); }
+    if (m && !/^(datasets?|search|handle)$/i.test(m[1])) {
+      try { name = decodeURIComponent(m[1]); } catch (e) { name = m[1]; }
+    }
   }
-  if (name) { info.dataset = name; }
+  if (name != null && typeof name !== 'object') { info.dataset = String(name); }
   if (body) {
-    if (body.fields && body.fields.length) { info.fields = body.fields; }
-    if (body.constraints && body.constraints.length) { info.constraints = body.constraints.map(mapConstraint); }
-    if (body.order && body.order.length) { info.order = body.order; }
+    if (Array.isArray(body.fields) && body.fields.length) { info.fields = body.fields; }
+    if (Array.isArray(body.constraints) && body.constraints.length) {
+      var mapped = body.constraints.map(mapConstraint).filter(Boolean);
+      if (mapped.length) { info.constraints = mapped; }
+    }
+    if (Array.isArray(body.order) && body.order.length) { info.order = body.order; }
   }
   var qFields = netQueryParam(url, 'fields');
   if (qFields && !info.fields) { info.fields = qFields.split(','); }
@@ -147,13 +154,15 @@ function parseDatasetCall(entry) {
 // Linhas/colunas do retorno de um dataset. Aceita { content: { values, columns } },
 // { values, columns } ou um array simples.
 function summarizeDatasetResponse(data) {
-  if (!data) { return null; }
+  if (!data || typeof data !== 'object') { return null; }
   var content = data.content && typeof data.content === 'object' ? data.content : data;
   var values = Array.isArray(content) ? content : content.values;
   if (!Array.isArray(values)) { return null; }
   var summary = { rowCount: values.length };
-  if (content.columns) { summary.columns = content.columns; }
-  else if (values.length && typeof values[0] === 'object') { summary.columns = Object.keys(values[0]); }
+  if (Array.isArray(content.columns)) { summary.columns = content.columns; }
+  else if (values.length && values[0] && typeof values[0] === 'object' && !Array.isArray(values[0])) {
+    summary.columns = Object.keys(values[0]);
+  }
   summary.sample = values.slice(0, NET_LIMITS.sampleRows);
   if (values.length > NET_LIMITS.sampleRows) { summary.sampleTruncated = true; }
   return summary;
@@ -194,6 +203,13 @@ function buildNetEntry(entry, kind, withResponses, byPanel) {
     var text = res.content;
     if (text == null || res.encoding === 'base64') { return item; }
     var data = parseJsonSafe(text);
+    if (!item.failed && item.status >= 200 && item.status < 300 && data && typeof detectFluigAppError === 'function') {
+      var appErr = detectFluigAppError(data);
+      if (appErr) {
+        item.appError = true;
+        item.appErrorMessage = appErr.message;
+      }
+    }
     if (kind === 'dataset') {
       var summary = summarizeDatasetResponse(data);
       if (summary) { item.response = summary; return item; }

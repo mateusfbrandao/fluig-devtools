@@ -85,6 +85,10 @@ function paintHistoryButton(kind) {
   var total = (histories.read ? histories.read.length : 0) +
               (histories.set ? histories.set.length : 0);
   btn.textContent = total ? 'Histórico (' + total + ')' : 'Histórico';
+  var box = document.getElementById(ui.box);
+  if (box) {
+    btn.setAttribute('aria-expanded', box.style.display === 'block' ? 'true' : 'false');
+  }
 }
 
 function historyItemHtml(kind, e) {
@@ -152,6 +156,11 @@ function toggleHistory(kind) {
   var box = document.getElementById(ui.box);
   if (!box) { return; }
   var open = box.style.display === 'block';
-  box.style.display = open ? 'none' : 'block';
-  if (!open) { renderHistory(kind); }
+  var nextOpen = !open;
+  box.style.display = nextOpen ? 'block' : 'none';
+  var btn = document.getElementById(ui.button);
+  if (btn) {
+    btn.setAttribute('aria-expanded', nextOpen ? 'true' : 'false');
+  }
+  if (nextOpen) { renderHistory(kind); }
 }

@@ -716,7 +716,7 @@ function buildFlowStartExpr(spec) {
     '    }',
     '    var assignees = openMov.length ? openMov : openAll;',
     '    var next = [];',
-    '    var seenDest = {};',
+    '    var seenDest = Object.create(null);',
     '    if (needLinks) {',
     '      for (var l = 0; l < bag.links.length; l++) {',
     '        var link = bag.links[l];',
@@ -809,33 +809,7 @@ function buildFlowStartExpr(spec) {
 }
 
 function buildFlowPollExpr(id) {
-  return [
-    '(function () {',
-    PAGE_HELPERS,
-    '  var id = ' + JSON.stringify(id) + ';',
-    '  var wins = collectWindows(window, [], 0);',
-    '  for (var i = 0; i < wins.length; i++) {',
-    '    try {',
-    '      var jobs = wins[i].__FLUIG_DEBUG_DS__;',
-    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id) && jobs[id]) {',
-    '        var job = jobs[id];',
-    '        if (job.status === "ok" || job.status === "error") {',
-    '          var copy = {};',
-    '          var keys = Object.keys(job);',
-    '          for (var k = 0; k < keys.length; k++) { copy[keys[k]] = job[keys[k]]; }',
-    '          delete jobs[id];',
-    '          if (Object.keys(jobs).length === 0) {',
-    '            try { delete wins[i].__FLUIG_DEBUG_DS__; } catch (e2) { wins[i].__FLUIG_DEBUG_DS__ = undefined; }',
-    '          }',
-    '          return copy;',
-    '        }',
-    '        return job;',
-    '      }',
-    '    } catch (e) {}',
-    '  }',
-    '  return { status: "missing" };',
-    '})()'
-  ].join('\n');
+  return buildDsJobPollExpr(id);
 }
 
 function startFlowLoad(result) {
@@ -869,6 +843,7 @@ function startFlowLoad(result) {
         return;
       }
       if (!started || !started.ok) {
+        cleanupDsJob(spec.id);
         if (flowCacheKey === key) { flowCacheKey = ''; }
         return;
       }
@@ -1122,6 +1097,7 @@ function startHistoryLoad(result) {
         return;
       }
       if (!started || !started.ok) {
+        cleanupDsJob(spec.id);
         applyHistory(key, token, { ok: false });
         return;
       }

@@ -15,7 +15,7 @@ var DS_POLL_MAX = 225; // ~45s
 var dsRunToken = 0;
 var dsCatalogToken = 0;
 var dsLastPayload = null;
-var dsLastRawPayload = null;
+var dsLastResult = null;
 var dsCatalogItems = [];
 var dsRecentHistory = [];
 var dsCatalogRequested = false;
@@ -142,10 +142,10 @@ function dsAddConstraintRow(preset) {
   var row = document.createElement('div');
   row.className = 'ds-constraint';
   row.innerHTML =
-    '<input type="text" data-ds-field placeholder="campo" autocomplete="off" value="' + esc(p.field || '').replace(/"/g, '&quot;') + '" />' +
-    '<input type="text" data-ds-initial placeholder="valor inicial" autocomplete="off" value="' + esc(p.initial != null ? p.initial : '').replace(/"/g, '&quot;') + '" />' +
-    '<input type="text" data-ds-final placeholder="valor final" autocomplete="off" value="' + esc(p.final != null ? p.final : '').replace(/"/g, '&quot;') + '" />' +
-    '<select data-ds-type>' +
+    '<input type="text" data-ds-field placeholder="campo" aria-label="Campo" autocomplete="off" value="' + esc(p.field || '').replace(/"/g, '&quot;') + '" />' +
+    '<input type="text" data-ds-initial placeholder="valor inicial" aria-label="Valor inicial" autocomplete="off" value="' + esc(p.initial != null ? p.initial : '').replace(/"/g, '&quot;') + '" />' +
+    '<input type="text" data-ds-final placeholder="valor final" aria-label="Valor final" autocomplete="off" value="' + esc(p.final != null ? p.final : '').replace(/"/g, '&quot;') + '" />' +
+    '<select data-ds-type aria-label="Tipo da constraint">' +
       '<option value="MUST"' + (type === 'MUST' ? ' selected' : '') + '>MUST</option>' +
       '<option value="SHOULD"' + (type === 'SHOULD' ? ' selected' : '') + '>SHOULD</option>' +
       '<option value="MUST_NOT"' + (type === 'MUST_NOT' ? ' selected' : '') + '>MUST_NOT</option>' +
@@ -321,33 +321,7 @@ function buildDsStartExpr(spec) {
 }
 
 function buildDsPollExpr(id) {
-  return [
-    '(function () {',
-    PAGE_HELPERS,
-    '  var id = ' + JSON.stringify(id) + ';',
-    '  var wins = collectWindows(window, [], 0);',
-    '  for (var i = 0; i < wins.length; i++) {',
-    '    try {',
-    '      var jobs = wins[i].__FLUIG_DEBUG_DS__;',
-    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id) && jobs[id]) {',
-    '        var job = jobs[id];',
-    '        if (job.status === "ok" || job.status === "error") {',
-    '          var copy = {};',
-    '          var keys = Object.keys(job);',
-    '          for (var k = 0; k < keys.length; k++) { copy[keys[k]] = job[keys[k]]; }',
-    '          delete jobs[id];',
-    '          if (Object.keys(jobs).length === 0) {',
-    '            try { delete wins[i].__FLUIG_DEBUG_DS__; } catch (e2) { wins[i].__FLUIG_DEBUG_DS__ = undefined; }',
-    '          }',
-    '          return copy;',
-    '        }',
-    '        return job;',
-    '      }',
-    '    } catch (e) {}',
-    '  }',
-    '  return { status: "missing" };',
-    '})()'
-  ].join('\n');
+  return buildDsJobPollExpr(id);
 }
 
 function buildDsCatalogExpr(id) {
@@ -361,7 +335,7 @@ function buildDsCatalogExpr(id) {
     '    if (src && src.content && Array.isArray(src.content)) { src = src.content; }',
     '    if (!Array.isArray(src)) { return []; }',
     '    var out = [];',
-    '    var seen = {};',
+    '    var seen = Object.create(null);',
     '    for (var i = 0; i < src.length; i++) {',
     '      var item = src[i];',
     '      var name = "";',
@@ -446,14 +420,14 @@ function buildDsCatalogExpr(id) {
 }
 
 function getUnifiedDatasetList() {
-  var map = {};
+  var map = Object.create(null);
   var order = [];
 
   function add(item, category, fromNetwork, fromForm) {
     if (!item || !item.name) { return; }
     var key = String(item.name).trim();
     if (!key) { return; }
-    var existing = map[key];
+    var existing = hasOwn(map, key) ? map[key] : null;
     if (!existing) {
       existing = {
         name: key,
@@ -464,7 +438,7 @@ function getUnifiedDatasetList() {
         fromForm: !!fromForm,
         isRecent: dsRecentHistory.indexOf(key) >= 0
       };
-      map[key] = existing;
+      setOwn(map, key, existing);
       order.push(key);
     } else {
       if (item.desc && !existing.desc) { existing.desc = item.desc; }
@@ -603,6 +577,8 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
     active = -1;
     box.style.display = 'none';
     box.innerHTML = '';
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
   }
 
   function syncClearBtn() {
@@ -630,12 +606,13 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
       box.innerHTML = '<div class="ac-empty muted">Nenhum dataset encontrado com este termo.</div>';
     } else {
       var html = '';
+      var boxIdEsc = esc(boxId);
       for (var i = 0; i < shown.length; i++) {
         var s = shown[i];
         var tags = datasetSuggestionTags(s);
         var descHtml = s.desc ? '<div class="ac-desc">' + esc(s.desc) + '</div>' : '';
         html +=
-          '<div class="ac-item" data-i="' + i + '">' +
+          '<div class="ac-item" id="' + boxIdEsc + '-opt-' + i + '" role="option" aria-selected="false" data-i="' + i + '">' +
           '<div class="ac-name"><code>' + esc(s.name) + '</code> ' + tags + '</div>' +
           descHtml +
           '</div>';
@@ -646,17 +623,27 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
     }
     box.style.display = 'block';
     open = true;
+    input.setAttribute('aria-expanded', 'true');
     paintActive();
   }
 
   function paintActive() {
     var items = box.querySelectorAll('.ac-item');
     for (var i = 0; i < items.length; i++) {
-      if (i === active) { items[i].classList.add('active'); }
+      var isAct = i === active;
+      if (isAct) { items[i].classList.add('active'); }
       else { items[i].classList.remove('active'); }
+      items[i].setAttribute('aria-selected', isAct ? 'true' : 'false');
     }
-    if (active >= 0 && items[active] && items[active].scrollIntoView) {
-      items[active].scrollIntoView({ block: 'nearest' });
+    if (active >= 0 && items[active]) {
+      if (items[active].id) {
+        input.setAttribute('aria-activedescendant', items[active].id);
+      }
+      if (items[active].scrollIntoView) {
+        items[active].scrollIntoView({ block: 'nearest' });
+      }
+    } else {
+      input.removeAttribute('aria-activedescendant');
     }
   }
 
@@ -769,9 +756,14 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
 function dsLoadCatalog() {
   if (dsCatalogRequested) { return; }
   dsCatalogRequested = true;
-  var id = 'catalog-' + Date.now() + '_' + (++dsCatalogToken);
+  var token = ++dsCatalogToken;
+  var id = 'catalog-' + Date.now() + '_' + token;
   evalInPage(buildDsCatalogExpr(id))
     .then(function (started) {
+      if (token !== dsCatalogToken) {
+        cleanupDsJob(id);
+        return;
+      }
       if (!started || !started.ok) {
         dsCatalogRequested = false;
         cleanupDsJob(id);
@@ -779,8 +771,16 @@ function dsLoadCatalog() {
       }
       var attempts = 0;
       function poll() {
+        if (token !== dsCatalogToken) {
+          cleanupDsJob(id);
+          return;
+        }
         attempts++;
         evalInPage(buildDsPollExpr(id)).then(function (job) {
+          if (token !== dsCatalogToken) {
+            cleanupDsJob(id);
+            return;
+          }
           if (job && job.status === 'ok') {
             dsCatalogItems = job.datasets || [];
             return;
@@ -796,14 +796,14 @@ function dsLoadCatalog() {
           dsCatalogRequested = false;
           cleanupDsJob(id);
         }).catch(function () {
-          dsCatalogRequested = false;
+          if (token === dsCatalogToken) { dsCatalogRequested = false; }
           cleanupDsJob(id);
         });
       }
       poll();
     })
     .catch(function () {
-      dsCatalogRequested = false;
+      if (token === dsCatalogToken) { dsCatalogRequested = false; }
       cleanupDsJob(id);
     });
 }
@@ -811,10 +811,10 @@ function dsLoadCatalog() {
 function dsMaskRows(columns, rows) {
   var objects = [];
   for (var r = 0; r < rows.length; r++) {
-    var obj = {};
+    var obj = Object.create(null);
     var line = rows[r] || [];
     for (var c = 0; c < columns.length; c++) {
-      obj[columns[c] || String(c)] = line[c];
+      setOwn(obj, columns[c] || String(c), line[c]);
     }
     objects.push(obj);
   }
@@ -824,24 +824,32 @@ function dsMaskRows(columns, rows) {
     var row = [];
     for (var j = 0; j < columns.length; j++) {
       var key = columns[j] || String(j);
-      row.push(masked[i] && masked[i][key] != null ? masked[i][key] : '');
+      var val = (masked[i] && hasOwn(masked[i], key)) ? masked[i][key] : null;
+      row.push(val != null ? val : '');
     }
     out.push(row);
   }
   return out;
 }
 
-function dsRenderResult(job, spec) {
-  var box = document.getElementById('ds-result');
-  if (!box) { return; }
+function dsBuildViewPayload(job, spec) {
   var columns = job.columns || [];
   var rows = job.rows || [];
   var maskEl = document.getElementById('ds-opt-mask');
   if (maskEl && maskEl.checked && typeof maskDeep === 'function') {
     rows = dsMaskRows(columns, rows);
   }
-  var view = { dataset: spec.name, columns: columns, rowCount: job.rowCount, truncated: !!job.truncated, rows: rows };
+  return { dataset: spec.name, columns: columns, rowCount: job.rowCount, truncated: !!job.truncated, rows: rows };
+}
+
+function dsRenderResult(job, spec) {
+  dsLastResult = { job: job, spec: spec };
+  var view = dsBuildViewPayload(job, spec);
   dsLastPayload = view;
+  var box = document.getElementById('ds-result');
+  if (!box) { return; }
+  var columns = view.columns;
+  var rows = view.rows;
 
   if (!rows.length) {
     box.innerHTML = '<span class="muted">O dataset respondeu sem linhas.</span>';
@@ -864,11 +872,6 @@ function dsRenderResult(job, spec) {
   }
   html += '</tbody></table></div>';
   box.innerHTML = html;
-}
-
-function dsRenderActivePayload() {
-  if (!dsLastRawPayload) { return; }
-  dsRenderResult(dsLastRawPayload.job, dsLastRawPayload.spec);
 }
 
 function dsRunQuery(opts) {
@@ -910,7 +913,7 @@ function dsRunQuery(opts) {
   };
   var token = dsRunToken;
   var startedAt = Date.now();
-  dsLastRawPayload = null;
+  dsLastResult = null;
   dsLastPayload = null;
   var result = document.getElementById('ds-result');
   if (result) { result.innerHTML = ''; }
@@ -923,6 +926,7 @@ function dsRunQuery(opts) {
         return;
       }
       if (!started || !started.ok) {
+        cleanupDsJob(spec.id);
         dsSetStatus('<span class="err">' + esc((started && started.message) || 'Não foi possível consultar.') + '</span>');
         return;
       }
@@ -960,8 +964,7 @@ function dsRunQuery(opts) {
             note += ' em ' + ms + ' ms';
             if (shown === limit) { note += '. O limite é ' + limit + '; pode haver mais.'; }
             dsSetStatus('<span class="ok">' + esc(note) + '</span>');
-            dsLastRawPayload = { job: job, spec: spec };
-            dsRenderActivePayload();
+            dsRenderResult(job, spec);
           })
           .catch(function (err) {
             cleanupDsJob(spec.id);
@@ -1017,9 +1020,12 @@ function dsFillFromNetwork() {
 }
 
 function dsCopyResult(btn) {
-  if (!dsLastPayload) {
+  if (!dsLastResult && !dsLastPayload) {
     dsSetStatus('<span class="muted">Consulte um dataset antes de copiar.</span>');
     return;
+  }
+  if (dsLastResult) {
+    dsLastPayload = dsBuildViewPayload(dsLastResult.job, dsLastResult.spec);
   }
   copyWithFeedback(JSON.stringify(dsLastPayload, null, 2), btn);
 }
@@ -1032,7 +1038,7 @@ function dsCopyResult(btn) {
   if (tabBtn) {
     tabBtn.addEventListener('click', function () {
       switchTab('dados');
-      dsLoadCatalog();
+      if (typeof isFluigPage !== 'function' || isFluigPage()) { dsLoadCatalog(); }
     });
   }
 
@@ -1049,7 +1055,9 @@ function dsCopyResult(btn) {
   var maskOpt = document.getElementById('ds-opt-mask');
   if (maskOpt) {
     maskOpt.addEventListener('change', function () {
-      dsRenderActivePayload();
+      if (dsLastResult) {
+        dsRenderResult(dsLastResult.job, dsLastResult.spec);
+      }
     });
   }
 

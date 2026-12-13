@@ -15,7 +15,7 @@
 // forma assincrona, re-checamos por um tempo e a cada navegacao.
 
 var panelCreated = false;
-var panelWindow = null;
+var panelWin = null;
 var formEventHookInstalled = false;
 
 // --- Fingerprint: avaliado NO CONTEXTO DA PAGINA. Retorna so dados serializaveis.
@@ -65,10 +65,13 @@ function check() {
         if (!panel) { return; }
         if (panel.onShown) {
           panel.onShown.addListener(function (win) {
-            panelWindow = win;
+            panelWin = win;
             try {
-              if (win && typeof win.setPanelVisible === 'function') {
-                win.setPanelVisible(true);
+              if (win) {
+                win.__fluigPanelVisible = true;
+                if (typeof win.__fluigSetPanelVisible === 'function') {
+                  win.__fluigSetPanelVisible(true);
+                }
               }
             } catch (e) {}
           });
@@ -76,8 +79,11 @@ function check() {
         if (panel.onHidden) {
           panel.onHidden.addListener(function () {
             try {
-              if (panelWindow && typeof panelWindow.setPanelVisible === 'function') {
-                panelWindow.setPanelVisible(false);
+              if (panelWin && !panelWin.closed) {
+                panelWin.__fluigPanelVisible = false;
+                if (typeof panelWin.__fluigSetPanelVisible === 'function') {
+                  panelWin.__fluigSetPanelVisible(false);
+                }
               }
             } catch (e) {}
           });

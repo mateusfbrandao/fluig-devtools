@@ -7,12 +7,17 @@
 var LOG_HOOK_EXPR = [
   '(function () {',
   '  function collectWindows(win, acc, depth) {',
+  '    if (!win || acc.indexOf(win) >= 0) { return acc; }',
   '    acc.push(win);',
   '    if (depth > 5) { return acc; }',
-  '    var frames; try { frames = win.frames; } catch (e) { return acc; }',
-  '    for (var i = 0; i < frames.length; i++) {',
-  '      try { var f = frames[i]; void f.document; collectWindows(f, acc, depth + 1); } catch (e) {}',
-  '    }',
+  '    try {',
+  '      var frames = win.frames;',
+  '      if (frames && typeof frames.length === "number") {',
+  '        for (var i = 0; i < frames.length; i++) {',
+  '          try { var f = frames[i]; if (f) { void f.document; collectWindows(f, acc, depth + 1); } } catch (e) {}',
+  '        }',
+  '      }',
+  '    } catch (e) {}',
   '    return acc;',
   '  }',
   '  var wins = collectWindows(window, [], 0);',
@@ -54,6 +59,7 @@ var LOG_HOOK_EXPR = [
 ].join('\n');
 
 function installConsoleLogHook() {
+  if (typeof isFluigPage === 'function' && !isFluigPage()) { return Promise.resolve(null); }
   if (typeof document !== 'undefined') {
     var opt = document.getElementById('dump-opt-logs');
     if (opt && !opt.checked) { return Promise.resolve(null); }
@@ -166,42 +172,43 @@ function buildDumpExpr() {
 }
 
 function addField(fields, name, value) {
-  if (!(name in fields)) { fields[name] = value; return; }
+  if (!hasOwn(fields, name)) { setOwn(fields, name, value); return; }
   var cur = fields[name];
   if (Array.isArray(cur)) {
     if (cur.indexOf(value) < 0) { cur.push(value); }
   } else if (cur !== value) {
-    fields[name] = [cur, value];
+    setOwn(fields, name, [cur, value]);
   }
 }
 
 function structureDump(result) {
-  var fields = {};
-  var tablesTmp = {}; // tabela -> { N -> { campo: valor } }
-  var ungrouped = {}; // campo filho sem tablename identificavel -> valor
-  var disabled = {};
+  var fields = Object.create(null);
+  var tablesTmp = Object.create(null); // tabela -> { N -> { campo: valor } }
+  var ungrouped = Object.create(null); // campo filho sem tablename identificavel -> valor
+  var disabled = Object.create(null);
 
   (result.entries || []).forEach(function (e) {
-    if (e.disabled) { disabled[e.name] = true; }
+    if (e.disabled) { setOwn(disabled, e.name, true); }
 
     if (e.child != null) {
       if (e.table) {
-        tablesTmp[e.table] = tablesTmp[e.table] || {};
-        tablesTmp[e.table][e.child] = tablesTmp[e.table][e.child] || {};
-        tablesTmp[e.table][e.child][e.name] = e.value;
+        if (!hasOwn(tablesTmp, e.table)) { setOwn(tablesTmp, e.table, Object.create(null)); }
+        var tblMap = tablesTmp[e.table];
+        if (!hasOwn(tblMap, e.child)) { setOwn(tblMap, e.child, Object.create(null)); }
+        setOwn(tblMap[e.child], e.name, e.value);
       } else {
-        ungrouped[e.raw] = e.value;
+        setOwn(ungrouped, e.raw, e.value);
       }
     } else {
       addField(fields, e.name, e.value);
     }
   });
 
-  var tables = {};
+  var tables = Object.create(null);
   Object.keys(tablesTmp).forEach(function (t) {
     var rowsMap = tablesTmp[t];
     var ns = Object.keys(rowsMap).map(Number).sort(function (a, b) { return a - b; });
-    tables[t] = ns.map(function (n) { return rowsMap[n]; });
+    setOwn(tables, t, ns.map(function (n) { return rowsMap[n]; }));
   });
 
   var logs = result.logs || [];
@@ -317,16 +324,16 @@ function compactDump(out) {
   }
   Object.keys(out.fields || {}).forEach(function (k) {
     if (isEmpty(out.fields[k])) { delete out.fields[k]; omittedEmpty++; }
-    else { out.fields[k] = cut(out.fields[k]); }
+    else { setOwn(out.fields, k, cut(out.fields[k])); }
   });
   Object.keys(out.tables || {}).forEach(function (t) {
-    out.tables[t] = out.tables[t].map(function (row) {
-      var r = {};
+    setOwn(out.tables, t, out.tables[t].map(function (row) {
+      var r = Object.create(null);
       Object.keys(row).forEach(function (k) {
-        if (isEmpty(row[k])) { omittedEmpty++; } else { r[k] = cut(row[k]); }
+        if (isEmpty(row[k])) { omittedEmpty++; } else { setOwn(r, k, cut(row[k])); }
       });
       return r;
-    }).filter(function (row) { return Object.keys(row).length > 0; });
+    }).filter(function (row) { return Object.keys(row).length > 0; }));
   });
   out.meta.fieldCount = Object.keys(out.fields || {}).length;
   out.meta.compact = { omittedEmpty: omittedEmpty, truncatedTexts: truncatedTexts, textMaxChars: COMPACT_TEXT_MAX };

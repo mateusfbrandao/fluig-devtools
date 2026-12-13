@@ -283,12 +283,13 @@ function buildFocusWidgetExpr(frameIndex, rootId) {
 }
 
 function widgetBindingHtml(title, pairs) {
-  if (!pairs || !pairs.length) { return ''; }
+  if (!Array.isArray(pairs) || !pairs.length) { return ''; }
   var html = '<div class="row"><span class="k">' + esc(title) + '</span><span>';
   for (var i = 0; i < pairs.length; i++) {
     var pair = pairs[i];
-    var handlers = (pair.handlers || []).join(', ');
-    html += '<span class="tag">' + esc(pair.event) + (handlers ? ' → ' + esc(handlers) : '') + '</span> ';
+    if (!pair || typeof pair !== 'object') { continue; }
+    var handlers = Array.isArray(pair.handlers) ? pair.handlers.join(', ') : '';
+    html += '<span class="tag">' + esc(pair.event || '') + (handlers ? ' → ' + esc(handlers) : '') + '</span> ';
   }
   html += '</span></div>';
   return html;
@@ -309,7 +310,7 @@ function renderWidgetList() {
   renderWidgetPage();
   var box = document.getElementById('widget-list');
   if (!box) { return; }
-  var widgets = (widgetScan && widgetScan.widgets) || [];
+  var widgets = (widgetScan && Array.isArray(widgetScan.widgets)) ? widgetScan.widgets : [];
   var q = ((document.getElementById('widget-filter') || {}).value || '').trim().toLowerCase();
   var onlyCustomEl = document.getElementById('widget-opt-custom');
   var onlyCustom = !!(onlyCustomEl && onlyCustomEl.checked);
@@ -321,28 +322,31 @@ function renderWidgetList() {
   var shown = 0;
   for (var i = 0; i < widgets.length; i++) {
     var w = widgets[i];
+    if (!w || typeof w !== 'object') { continue; }
     var defPreview = w.definition || {};
     var configHay = '';
-    var configs = defPreview.config || [];
+    var configs = Array.isArray(defPreview.config) ? defPreview.config : [];
     for (var c = 0; c < configs.length; c++) {
-      configHay += ' ' + (configs[c].name || '') + ' ' + (configs[c].value || '');
+      var cfgItem = configs[c] || {};
+      configHay += ' ' + (cfgItem.name || '') + ' ' + (cfgItem.value || '');
     }
-    var hay = (w.code + ' ' + w.instanceId + ' ' + w.id + ' ' + w.globalName + ' ' + w.specificClass + ' ' + (w.slot || '') + configHay).toLowerCase();
+    var hay = ((w.code || '') + ' ' + (w.instanceId || '') + ' ' + (w.id || '') + ' ' + (w.globalName || '') + ' ' + (w.specificClass || '') + ' ' + (w.slot || '') + configHay).toLowerCase();
     if (q && hay.indexOf(q) < 0) { continue; }
     if (onlyCustom && w.origin !== 'custom') { continue; }
     shown++;
     var title = w.code || w.id || '(sem id)';
-    var idEsc = esc(w.id).replace(/"/g, '&quot;');
-    var instEsc = esc(w.instanceId).replace(/"/g, '&quot;');
+    var idEsc = esc(w.id || '');
+    var instEsc = esc(w.instanceId || '');
+    var warnings = Array.isArray(w.warnings) ? w.warnings : [];
     var originTag = '<span class="tag">origem não identificada</span>';
     if (w.origin === 'custom') { originTag = '<span class="tag custom">Customizado</span>'; }
     else if (w.origin === 'platform') { originTag = '<span class="tag">Plataforma</span>'; }
     html += '<div class="match">';
     html += '<div class="row"><span class="k">widget</span><code>' + esc(title) + '</code> ' + originTag;
     if (w.instanceId) { html += ' <span class="tag">' + esc(w.instanceId) + '</span>'; }
-    html += ' <span class="tag">' + esc(w.frame) + '</span>';
+    html += ' <span class="tag">' + esc(w.frame || '') + '</span>';
     if (w.specificClass) { html += ' <span class="tag">' + esc(w.specificClass) + '</span>'; }
-    if (w.warnings && w.warnings.length) { html += ' <span class="tag danger">' + w.warnings.length + ' aviso(s)</span>'; }
+    if (warnings.length) { html += ' <span class="tag danger">' + esc(Number(warnings.length) || 0) + ' aviso(s)</span>'; }
     html += '</div>';
     if (w.id) {
       html += '<div class="row"><span class="k">id</span><code>' + esc(w.id) + '</code> ' +
@@ -353,7 +357,7 @@ function renderWidgetList() {
         '<button type="button" class="btn-icon" data-copy="' + instEsc + '" title="Copiar instanceId">' + COPY_SVG + '</button></div>';
     }
     if (w.slot) {
-      var slotEsc = esc(w.slot).replace(/"/g, '&quot;');
+      var slotEsc = esc(w.slot);
       html += '<div class="row"><span class="k">slot</span><code>' + esc(w.slot) + '</code> ' +
         '<button type="button" class="btn-icon" data-copy="' + slotEsc + '" title="Copiar slot">' + COPY_SVG + '</button></div>';
     }
@@ -369,27 +373,27 @@ function renderWidgetList() {
         (def.found ? '<span class="ok">definição encontrada</span>' : '<span class="err">global ausente neste frame</span>') +
         '</div>';
     }
-    var config = def.config || [];
+    var config = Array.isArray(def.config) ? def.config : [];
     for (var g = 0; g < config.length; g++) {
       var item = config[g];
       if (!item || !item.name) { continue; }
-      var valueEsc = esc(item.value || '').replace(/"/g, '&quot;');
+      var valueEsc = esc(item.value || '');
       html += '<div class="row"><span class="k">' + esc(item.name) + '</span><code>' + esc(item.value || '') + '</code> ' +
         '<button type="button" class="btn-icon" data-copy="' + valueEsc + '" title="Copiar ' + esc(item.name) + '">' + COPY_SVG + '</button></div>';
     }
     html += widgetBindingHtml('local', def.localBindings);
     html += widgetBindingHtml('global', def.globalBindings);
-    if (def.methods && def.methods.length) {
+    if (Array.isArray(def.methods) && def.methods.length) {
       html += '<div class="row"><span class="k">métodos</span><span class="muted">' + esc(def.methods.join(', ')) + '</span></div>';
     }
-    if (w.warnings && w.warnings.length) {
-      for (var n = 0; n < w.warnings.length; n++) {
-        html += '<div class="row"><span class="k">aviso</span><span class="err">' + esc(w.warnings[n]) + '</span></div>';
+    if (warnings.length) {
+      for (var n = 0; n < warnings.length; n++) {
+        html += '<div class="row"><span class="k">aviso</span><span class="err">' + esc(warnings[n]) + '</span></div>';
       }
     }
     html += '<div class="field-row">';
     if (w.id) {
-      html += '<button type="button" class="btn-icon-text" data-widget-focus="' + i + '" title="Rolar e destacar a raiz do widget">' +
+      html += '<button type="button" class="btn-icon-text" data-widget-focus="' + esc(i) + '" title="Rolar e destacar a raiz do widget">' +
         TARGET_SVG + '<span>Localizar</span></button>';
     }
     html += '</div></div>';
@@ -405,15 +409,18 @@ function loadWidgets() {
   widgetSetStatus('<span class="muted">Lendo widgets…</span>');
   evalInPage(buildWidgetScanExpr())
     .then(function (result) {
-      widgetScan = result || { widgets: [] };
-      var n = (widgetScan.widgets || []).length;
+      widgetScan = (result && typeof result === 'object') ? result : { widgets: [] };
+      var widgets = Array.isArray(widgetScan.widgets) ? widgetScan.widgets : [];
+      widgetScan.widgets = widgets;
+      var n = widgets.length;
       var custom = 0;
       var warn = 0;
       for (var i = 0; i < n; i++) {
-        if (widgetScan.widgets[i].origin === 'custom') { custom++; }
-        if (widgetScan.widgets[i].warnings && widgetScan.widgets[i].warnings.length) { warn++; }
+        var w = widgets[i] || {};
+        if (w.origin === 'custom') { custom++; }
+        if (Array.isArray(w.warnings) && w.warnings.length) { warn++; }
       }
-      widgetSetStatus('<span class="ok">' + n + ' instância(s), ' + custom + ' customizada(s)' + (warn ? ', ' + warn + ' com aviso' : '') + '</span>');
+      widgetSetStatus('<span class="ok">' + esc(n) + ' instância(s), ' + esc(custom) + ' customizada(s)' + (warn ? ', ' + esc(warn) + ' com aviso' : '') + '</span>');
       renderWidgetList();
     })
     .catch(function (err) {
@@ -422,7 +429,8 @@ function loadWidgets() {
 }
 
 function focusWidget(index, btn) {
-  var w = widgetScan && widgetScan.widgets && widgetScan.widgets[index];
+  var widgets = (widgetScan && Array.isArray(widgetScan.widgets)) ? widgetScan.widgets : [];
+  var w = widgets[index];
   if (!w || !w.id) { return; }
   var prev = btn ? btn.innerHTML : '';
   if (btn) { btn.innerHTML = '<span>Localizando…</span>'; }
@@ -444,11 +452,19 @@ function focusWidget(index, btn) {
   if (tabBtn) {
     tabBtn.addEventListener('click', function () {
       switchTab('widget');
-      if (!widgetScan) { loadWidgets(); }
+      if (!widgetScan && (typeof isFluigPage !== 'function' || isFluigPage())) { loadWidgets(); }
     });
   }
   var reloadBtn = document.getElementById('btn-widget-reload');
-  if (reloadBtn) { reloadBtn.addEventListener('click', loadWidgets); }
+  if (reloadBtn) {
+    reloadBtn.addEventListener('click', function () {
+      if (typeof isFluigPage === 'function' && !isFluigPage()) {
+        if (typeof checkFluigAndRefresh === 'function') { checkFluigAndRefresh(); }
+        return;
+      }
+      loadWidgets();
+    });
+  }
   var filterEl = document.getElementById('widget-filter');
   if (filterEl) { filterEl.addEventListener('input', renderWidgetList); }
   var customEl = document.getElementById('widget-opt-custom');

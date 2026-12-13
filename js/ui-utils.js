@@ -10,13 +10,13 @@ function render(id, html) {
 }
 
 // Inline SVG string for the copy icon (reused across all copy buttons).
-var COPY_SVG = '<svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+var COPY_SVG = '<svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
   '<rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/>' +
   '<path d="M5 10.5H3.5a1.5 1.5 0 0 1-1.5-1.5v-6A1.5 1.5 0 0 1 3.5 1.5h6A1.5 1.5 0 0 1 11 3v1.5"/>' +
   '</svg>';
 
 // Inline SVG string for the target / focus icon
-var TARGET_SVG = '<svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
+var TARGET_SVG = '<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' +
   '<circle cx="8" cy="8" r="6"/>' +
   '<circle cx="8" cy="8" r="2"/>' +
   '<path d="M8 0.5v3M8 12.5v3M0.5 8h3M12.5 8h3"/>' +
@@ -73,17 +73,24 @@ function copyWithFeedback(text, btn) {
 
 function flashCopied(btn) {
   if (!btn) { return; }
-  var prevText = null;
   var isTextBtn = btn.classList.contains('btn-icon-text') || (!btn.classList.contains('btn-icon') && btn.tagName === 'BUTTON');
+  var textTarget = null;
   if (isTextBtn) {
-    prevText = btn.textContent;
-    btn.textContent = 'Copiado!';
+    var span = btn.querySelector ? btn.querySelector('span') : null;
+    textTarget = span || btn;
+    if (btn._flashPrevText == null) {
+      btn._flashPrevText = textTarget.textContent;
+    }
+    textTarget.textContent = 'Copiado!';
   }
   btn.classList.add('copied');
-  setTimeout(function () {
+  if (btn._flashTimer) { clearTimeout(btn._flashTimer); }
+  btn._flashTimer = setTimeout(function () {
+    btn._flashTimer = null;
     btn.classList.remove('copied');
-    if (isTextBtn && prevText !== null) {
-      btn.textContent = prevText;
+    if (textTarget && btn._flashPrevText != null) {
+      textTarget.textContent = btn._flashPrevText;
+      btn._flashPrevText = null;
     }
   }, 1200);
 }
@@ -145,4 +152,98 @@ function renderZoomLines(zoom) {
     '<div class="row"><span class="k">displayKey</span>' + renderValue(zoom.displayKey || '') + '</div>' +
     '<div class="row"><span class="k">Campos</span>' + renderValue(fieldsText) + '</div>' +
     '</div>';
+}
+
+// ---------------------------------------------------------------------------
+// Preferencias persistentes do painel (localStorage)
+// ---------------------------------------------------------------------------
+
+var PREFS_KEY = 'fluig_devtools_prefs_v1';
+
+var PANEL_PREF_IDS = [
+  'widget-opt-custom',
+  'ds-limit',
+  'ds-opt-mask',
+  'net-opt-hide-noise',
+  'net-opt-preserve',
+  'dump-opt-fields',
+  'dump-opt-logs',
+  'dump-opt-context',
+  'dump-opt-datasets',
+  'dump-opt-rest',
+  'dump-opt-responses',
+  'dump-opt-noise',
+  'dump-opt-compact',
+  'dump-opt-mask'
+];
+
+function clampDsLimitPref(val, fallback) {
+  var n = parseInt(val, 10);
+  if (isNaN(n)) { return fallback; }
+  if (n < 1) { return 1; }
+  if (n > 300) { return 300; }
+  return n;
+}
+
+function loadPanelPrefs() {
+  try {
+    if (typeof localStorage === 'undefined') { return {}; }
+    var raw = localStorage.getItem(PREFS_KEY);
+    if (!raw) { return {}; }
+    var parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object' && Object.prototype.toString.call(parsed) !== '[object Array]') ? parsed : {};
+  } catch (e) {
+    return {};
+  }
+}
+
+function savePanelPrefs(patch) {
+  if (!patch || typeof patch !== 'object') { return {}; }
+  try {
+    if (typeof localStorage === 'undefined') { return {}; }
+    var cur = loadPanelPrefs();
+    var keys = Object.keys(patch);
+    for (var i = 0; i < keys.length; i++) {
+      cur[keys[i]] = patch[keys[i]];
+    }
+    localStorage.setItem(PREFS_KEY, JSON.stringify(cur));
+    return cur;
+  } catch (e) {
+    return {};
+  }
+}
+
+function applyAndBindPanelPrefs() {
+  var prefs = loadPanelPrefs();
+  for (var i = 0; i < PANEL_PREF_IDS.length; i++) {
+    (function (id) {
+      var el = document.getElementById(id);
+      if (!el) { return; }
+      if (id === 'ds-limit') {
+        if (Object.prototype.hasOwnProperty.call(prefs, id)) {
+          el.value = String(clampDsLimitPref(prefs[id], 50));
+        }
+        if (!el._prefsBound) {
+          el._prefsBound = true;
+          el.addEventListener('change', function () {
+            var clamped = clampDsLimitPref(el.value, 50);
+            el.value = String(clamped);
+            savePanelPrefs({ 'ds-limit': clamped });
+          });
+        }
+        return;
+      }
+      if (Object.prototype.hasOwnProperty.call(prefs, id)) {
+        el.checked = Boolean(prefs[id]);
+      }
+      if (!el._prefsBound) {
+        el._prefsBound = true;
+        el.addEventListener('change', function () {
+          var patch = {};
+          patch[id] = Boolean(el.checked);
+          savePanelPrefs(patch);
+        });
+      }
+    })(PANEL_PREF_IDS[i]);
+  }
 }

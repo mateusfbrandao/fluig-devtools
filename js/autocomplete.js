@@ -135,6 +135,8 @@ function attachAutocomplete(inputId, boxId) {
     active = -1;
     box.style.display = 'none';
     box.innerHTML = '';
+    input.setAttribute('aria-expanded', 'false');
+    input.removeAttribute('aria-activedescendant');
   }
 
   function foot() {
@@ -155,9 +157,10 @@ function attachAutocomplete(inputId, boxId) {
       box.innerHTML = '<div class="ac-empty muted">nenhum campo casa com isso</div>';
     } else {
       var html = '';
+      var boxIdEsc = esc(boxId);
       shown.forEach(function (s, i) {
         html +=
-          '<div class="ac-item" data-i="' + i + '">' +
+          '<div class="ac-item" id="' + boxIdEsc + '-opt-' + i + '" role="option" aria-selected="false" data-i="' + i + '">' +
           '<div class="ac-name"><code>' + esc(s.label) + '</code> ' + suggestionTags(s) + '</div>' +
           '<div class="ac-val">' + renderValue(s.item.value) + '</div>' +
           '</div>';
@@ -167,6 +170,7 @@ function attachAutocomplete(inputId, boxId) {
     }
     box.style.display = 'block';
     open = true;
+    input.setAttribute('aria-expanded', 'true');
     paintActive();
   }
 
@@ -175,11 +179,20 @@ function attachAutocomplete(inputId, boxId) {
   function paintActive() {
     var items = box.querySelectorAll('.ac-item');
     for (var i = 0; i < items.length; i++) {
-      if (i === active) { items[i].classList.add('active'); }
+      var isAct = i === active;
+      if (isAct) { items[i].classList.add('active'); }
       else { items[i].classList.remove('active'); }
+      items[i].setAttribute('aria-selected', isAct ? 'true' : 'false');
     }
-    if (active >= 0 && items[active] && items[active].scrollIntoView) {
-      items[active].scrollIntoView({ block: 'nearest' });
+    if (active >= 0 && items[active]) {
+      if (items[active].id) {
+        input.setAttribute('aria-activedescendant', items[active].id);
+      }
+      if (items[active].scrollIntoView) {
+        items[active].scrollIntoView({ block: 'nearest' });
+      }
+    } else {
+      input.removeAttribute('aria-activedescendant');
     }
   }
 

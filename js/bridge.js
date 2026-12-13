@@ -25,6 +25,21 @@
 var panelEvalWindows = [];
 var PANEL_EVAL_WINDOWS_MAX = 300;
 
+function hasOwn(obj, key) {
+  return obj != null && Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+function setOwn(obj, key, value) {
+  if (!obj || (typeof obj !== 'object' && typeof obj !== 'function')) { return obj; }
+  Object.defineProperty(obj, key, {
+    value: value,
+    enumerable: true,
+    writable: true,
+    configurable: true
+  });
+  return obj;
+}
+
 function isTransientContextError(err) {
   if (!err || !err.isError) { return false; }
   var raw = '';
@@ -37,9 +52,10 @@ function isTransientContextError(err) {
 // se entrassem na janela, o monitor esconderia as chamadas reais do Fluig.
 function evalInPage(expression, options) {
   var track = !!(options && options.track);
+  var noRetry = !!(options && options.noRetry);
   return new Promise(function (resolve, reject) {
     var attempts = 0;
-    var maxAttempts = 20;
+    var maxAttempts = noRetry ? 1 : 20;
 
     function attempt() {
       attempts++;
@@ -57,7 +73,7 @@ function evalInPage(expression, options) {
           return;
         }
         if (exceptionInfo && (exceptionInfo.isError || exceptionInfo.isException)) {
-          if (isTransientContextError(exceptionInfo) && attempts < maxAttempts && typeof setTimeout === 'function') {
+          if (!noRetry && isTransientContextError(exceptionInfo) && attempts < maxAttempts && typeof setTimeout === 'function') {
             setTimeout(attempt, 350);
             return;
           }
@@ -70,6 +86,36 @@ function evalInPage(expression, options) {
 
     attempt();
   });
+}
+
+function buildDsJobPollExpr(id) {
+  return [
+    '(function () {',
+    PAGE_HELPERS,
+    '  var id = ' + JSON.stringify(String(id)) + ';',
+    '  var wins = collectWindows(window, [], 0);',
+    '  for (var i = 0; i < wins.length; i++) {',
+    '    try {',
+    '      var jobs = wins[i].__FLUIG_DEBUG_DS__;',
+    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id) && jobs[id]) {',
+    '        var job = jobs[id];',
+    '        if (job.status === "ok" || job.status === "error") {',
+    '          var copy = {};',
+    '          var keys = Object.keys(job);',
+    '          for (var k = 0; k < keys.length; k++) { copy[keys[k]] = job[keys[k]]; }',
+    '          delete jobs[id];',
+    '          if (Object.keys(jobs).length === 0) {',
+    '            try { delete wins[i].__FLUIG_DEBUG_DS__; } catch (e2) { wins[i].__FLUIG_DEBUG_DS__ = undefined; }',
+    '          }',
+    '          return copy;',
+    '        }',
+    '        return job;',
+    '      }',
+    '    } catch (e) {}',
+    '  }',
+    '  return { status: "missing" };',
+    '})()'
+  ].join('\n');
 }
 
 function cleanupDsJob(id) {
@@ -92,7 +138,7 @@ function cleanupDsJob(id) {
     '  }',
     '})()'
   ].join('\n');
-  return evalInPage(expr, { track: false }).catch(function () {});
+  return evalInPage(expr, { track: false, noRetry: true }).catch(function () {});
 }
 
 // Helpers injetados dentro do IIFE de cada expressao (varredura de frames +
@@ -445,7 +491,7 @@ var PAGE_HELPERS = [
   '        skip();',
   '        if (text.charAt(i) !== ":") { throw new Error("colon"); }',
   '        i++;',
-  '        obj[key] = parseValue();',
+  '        Object.defineProperty(obj, key, { value: parseValue(), enumerable: true, writable: true, configurable: true });',
   '        skip();',
   '        if (text.charAt(i) === ",") {',
   '          i++;',

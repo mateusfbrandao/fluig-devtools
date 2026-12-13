@@ -15,18 +15,22 @@
 // (11 ou 14), para nao mascarar ids numericos dentro de textos maiores.
 
 var MASK_TEXT = '***';
-var MASK_SHORT_TOKENS = ['rg', 'auth', 'chave', 'cvv', 'jwt', 'pwd'];
-var MASK_COMPOUND_TOKENS = ['api key', 'consumer key', 'consumer secret'];
+var MASK_SHORT_TOKENS = ['rg', 'auth', 'chave', 'cvv', 'jwt', 'pwd', 'pass', 'cep', 'mail'];
+var MASK_COMPOUND_TOKENS = ['api key', 'consumer key', 'consumer secret', 'auth token', 'conta bancaria', 'e mail'];
 var MASK_SAFE_TERMS = [
-  'senha', 'password', 'passwd', 'token', 'secret', 'authorization',
+  'senha', 'password', 'passwd', 'passphrase', 'token', 'secret', 'authorization',
   'cookie', 'apikey', 'csrf', 'credential', 'cpf', 'cnpj',
-  'salario', 'remuneracao', 'cartao', 'bearer', 'session'
+  'salario', 'remuneracao', 'cartao', 'bearer', 'session',
+  'telefone', 'celular', 'matricula', 'credito', 'agencia', 'email', 'contabancaria'
 ];
-var MASK_QUERY_RE = /([?&](?:[^=&#]*(?:senha|password|passwd|pwd|token|secret|api[-_]?key|csrf|credential)[^=&#]*)=)[^&#]*/gi;
+var MASK_QUERY_RE = /([?&](?:[^=&#]*(?:senha|password|passwd|pwd|token|secret|authorization|cookie|api[-_]?key|csrf|credential)[^=&#]*)=)[^&#]*/gi;
 var MASK_CPF_RE = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g;
 var MASK_CNPJ_RE = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g;
 var MASK_EMAIL_RE = /\b([A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})\b/g;
-var MASK_BEARER_RE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=\-]{8,}/g;
+var MASK_BEARER_RE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=\-]{8,}/gi;
+var MASK_JWT_RE = /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}(?![A-Za-z0-9_-])/g;
+var MASK_JSON_KV_RE = /"((?:[^"\\]|\\.)*)"\s*:\s*("(?:[^"\\]|\\.)*"|"[^"\n]*(?=\u2026\s*\[\+\d+\s*chars\])|\d{4,})/g;
+var MASK_LOG_KV_RE = /\b([A-Za-z0-9_.\-]+)\s*=\s*([^\s&;,}"']+)/g;
 
 function normalizeKeyText(key) {
   var s = String(key == null ? '' : key);
@@ -69,15 +73,64 @@ var maskCount = 0;
 
 function maskString(s) {
   if (typeof s !== 'string' || !s) { return s; }
+  var trimmed = s.replace(/^\s+|\s+$/g, '');
+  if ((trimmed.charAt(0) === '{' && trimmed.charAt(trimmed.length - 1) === '}') ||
+      (trimmed.charAt(0) === '[' && trimmed.charAt(trimmed.length - 1) === ']')) {
+    try {
+      var parsed = JSON.parse(trimmed);
+      if (parsed && typeof parsed === 'object') {
+        var beforeCount = maskCount;
+        var maskedObj = maskDeep(parsed, null);
+        if (maskCount > beforeCount) {
+          return JSON.stringify(maskedObj);
+        }
+        return s;
+      }
+    } catch (e) { /* JSON truncado ou invalido: segue para regexes */ }
+  }
+
   var out = s;
-  var before = out;
-  out = out.replace(MASK_QUERY_RE, '$1' + MASK_TEXT);
-  out = out.replace(MASK_BEARER_RE, '$1 ' + MASK_TEXT);
-  out = out.replace(MASK_CNPJ_RE, MASK_TEXT);
-  out = out.replace(MASK_CPF_RE, MASK_TEXT);
-  out = out.replace(MASK_EMAIL_RE, '$1' + MASK_TEXT + '@$2');
-  if (/^\d{11}$/.test(out) || /^\d{14}$/.test(out)) { out = MASK_TEXT; }
-  if (out !== before) { maskCount++; }
+  var changed = false;
+
+  var next = out.replace(MASK_JSON_KV_RE, function (full, key, val) {
+    if (!isSensitiveKey(key)) { return full; }
+    if (val === '""' || val === '"' + MASK_TEXT + '"') { return full; }
+    changed = true;
+    return full.slice(0, full.length - val.length) + '"' + MASK_TEXT + '"';
+  });
+  out = next;
+
+  next = out.replace(MASK_QUERY_RE, '$1' + MASK_TEXT);
+  if (next !== out) { changed = true; out = next; }
+
+  next = out.replace(MASK_BEARER_RE, '$1 ' + MASK_TEXT);
+  if (next !== out) { changed = true; out = next; }
+
+  next = out.replace(MASK_LOG_KV_RE, function (full, key, val) {
+    if (val === MASK_TEXT || !isSensitiveKey(key)) { return full; }
+    changed = true;
+    return full.slice(0, full.length - val.length) + MASK_TEXT;
+  });
+  out = next;
+
+  next = out.replace(MASK_JWT_RE, MASK_TEXT);
+  if (next !== out) { changed = true; out = next; }
+
+  next = out.replace(MASK_CNPJ_RE, MASK_TEXT);
+  if (next !== out) { changed = true; out = next; }
+
+  next = out.replace(MASK_CPF_RE, MASK_TEXT);
+  if (next !== out) { changed = true; out = next; }
+
+  next = out.replace(MASK_EMAIL_RE, '$1' + MASK_TEXT + '@$2');
+  if (next !== out) { changed = true; out = next; }
+
+  if (/^\d{11}$/.test(out) || /^\d{14}$/.test(out)) {
+    out = MASK_TEXT;
+    changed = true;
+  }
+
+  if (changed) { maskCount++; }
   return out;
 }
 
@@ -96,7 +149,7 @@ function maskDeep(value, key) {
   }
   if (typeof value === 'object') {
     var res = {};
-    Object.keys(value).forEach(function (k) { res[k] = maskDeep(value[k], k); });
+    Object.keys(value).forEach(function (k) { setOwn(res, k, maskDeep(value[k], k)); });
     return res;
   }
   return value;

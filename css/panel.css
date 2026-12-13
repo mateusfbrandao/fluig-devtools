@@ -39,6 +39,8 @@
            selecionado do dropdown e anel de foco. */
         --teal: #016a71;
         --teal-ghost: rgba(1, 106, 113, 0.12);
+        --teal-hover: rgba(1, 106, 113, 0.08);
+        --teal-selected: rgba(1, 106, 113, 0.18);
         --teal-text: #faf8f5;
         --teal-line: rgba(250, 248, 245, 0.45);
 
@@ -90,6 +92,8 @@
 
           --teal: #34a0a6;
           --teal-ghost: rgba(52, 160, 166, 0.16);
+          --teal-hover: rgba(52, 160, 166, 0.14);
+          --teal-selected: rgba(52, 160, 166, 0.26);
           --teal-text: #10211f;
           --teal-line: rgba(16, 33, 31, 0.35);
 
@@ -967,7 +971,7 @@
       .dg-table td:last-child {
         border-right: none;
       }
-      .dg-table th {
+      .dg-table thead th {
         position: sticky;
         top: 0;
         z-index: 10;
@@ -1000,7 +1004,7 @@
         border-radius: 3px;
       }
       .dg-table th.dg-th-idx,
-      .dg-table td.dg-td-idx {
+      .dg-table .dg-td-idx {
         position: sticky;
         left: 0;
         z-index: 5;
@@ -1034,7 +1038,7 @@
       .dg-table tr:hover td {
         background: var(--sunken);
       }
-      .dg-table tr:hover td.dg-td-idx {
+      .dg-table tr:hover .dg-td-idx {
         background: var(--card);
         color: var(--ink);
       }
@@ -1049,10 +1053,10 @@
         transition: background-color 80ms, outline 80ms;
       }
       .dg-cell:hover {
-        background: rgba(1, 106, 113, 0.08);
+        background: var(--teal-hover);
       }
       .dg-cell.selected {
-        background: rgba(1, 106, 113, 0.18) !important;
+        background: var(--teal-selected) !important;
         outline: 1px solid var(--teal);
         outline-offset: -1px;
       }
@@ -1189,7 +1193,8 @@
         grid-column: 1 / -1;
         padding-left: 20px;
       }
-      .dump-options input:disabled + * {
+      .dump-options input:disabled + *,
+      .dump-options label:has(> input:disabled) {
         opacity: 0.5;
       }
 
@@ -1239,7 +1244,14 @@
       .net-row:hover {
         background: var(--sunken);
       }
-      .net-row.selected {
+      .net-row.app-error {
+        background: var(--warn-bg);
+      }
+      .net-row.app-error:hover {
+        background: var(--err-bg);
+      }
+      .net-row.selected,
+      .net-row.app-error.selected {
         background: var(--teal-ghost);
         outline: 1px solid var(--teal);
         outline-offset: -1px;
@@ -1278,6 +1290,11 @@
       .tag.danger {
         color: var(--err);
         border-color: var(--err);
+      }
+      .tag.app-error {
+        color: var(--err);
+        background: var(--err-bg);
+        border-color: var(--err-line);
       }
       .tag.custom {
         color: var(--teal);
@@ -1570,10 +1587,6 @@
       #form-events .browser-table-content dl {
         margin: 0;
       }
-      #form-events .browser-table-band:focus-visible {
-        outline: 2px solid var(--teal);
-        outline-offset: 2px;
-      }
       .workbench .field-row {
         margin-top: 10px;
       }
@@ -1628,3 +1641,30 @@
         min-height: 0;
         overflow: auto;
       }
+
+      /* Foco de teclado para controles customizados ------------------------ */
+      .browser-table-band:focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: 2px;
+      }
+      .dg-cell:focus-visible,
+      .net-row:focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: -2px;
+      }
+
+      /* Utilitarios compartilhados ------------------------------------------ */
+      .inline-flex-gap-sm { display: inline-flex; align-items: center; gap: 4px; }
+      .inline-flex-wrap-sm { display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+      .inline-flex-wrap-md { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+      .text-xs { font-size: 11px; }
+      .text-xs-mr { font-size: 11px; margin-right: 4px; }
+      .pad-xs { padding: 6px; }
+      .pad-y-xs { padding: 6px 0; }
+      .k-compact { min-width: auto; margin-right: 2px; }
+      .row-head-inline { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+      .m-0 { margin: 0; }
+      .break-all { word-break: break-all; }
+      .net-status-auto { font-size: 11px; margin-left: auto; }
+      .my-8 { margin: 8px 0; }
+      .mb-12 { margin-bottom: 12px; }

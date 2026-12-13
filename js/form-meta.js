@@ -151,7 +151,7 @@ function buildFormMetaExpr() {
     '    }',
     '    var roots;',
     '    try { roots = doc.querySelectorAll(".wcm-widget-class, .super-widget, .widget-custom-inside"); } catch (e6) { roots = []; }',
-    '    var seen = {};',
+    '    var seen = Object.create(null);',
     '    for (var r = 0; r < roots.length && bag.widgets.length < 8; r++) {',
     '      var node = roots[r];',
     '      var isMarker = false;',
@@ -272,33 +272,7 @@ function buildFormDocExpr(spec) {
 }
 
 function buildFormDocPollExpr(id) {
-  return [
-    '(function () {',
-    PAGE_HELPERS,
-    '  var id = ' + JSON.stringify(id) + ';',
-    '  var wins = collectWindows(window, [], 0);',
-    '  for (var i = 0; i < wins.length; i++) {',
-    '    try {',
-    '      var jobs = wins[i].__FLUIG_DEBUG_DS__;',
-    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id) && jobs[id]) {',
-    '        var job = jobs[id];',
-    '        if (job.status === "ok" || job.status === "error") {',
-    '          var copy = {};',
-    '          var keys = Object.keys(job);',
-    '          for (var k = 0; k < keys.length; k++) { copy[keys[k]] = job[keys[k]]; }',
-    '          delete jobs[id];',
-    '          if (Object.keys(jobs).length === 0) {',
-    '            try { delete wins[i].__FLUIG_DEBUG_DS__; } catch (e2) { wins[i].__FLUIG_DEBUG_DS__ = undefined; }',
-    '          }',
-    '          return copy;',
-    '        }',
-    '        return job;',
-    '      }',
-    '    } catch (e) {}',
-    '  }',
-    '  return { status: "missing" };',
-    '})()'
-  ].join('\n');
+  return buildDsJobPollExpr(id);
 }
 
 function composeFormMeta(raw) {
@@ -398,6 +372,7 @@ function startFormDocument(info) {
         return;
       }
       if (!started || !started.ok) {
+        cleanupDsJob(spec.id);
         if (formDocPending === key) { formDocPending = ''; }
         return;
       }
