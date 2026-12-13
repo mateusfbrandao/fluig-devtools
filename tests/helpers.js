@@ -199,7 +199,7 @@ function createChromeStub(options = {}) {
     runtime: {
       lastError: null,
       getManifest() {
-        return { version: '2.0.0' };
+        return { version: '2.1.0' };
       },
       ...(options.runtime || {})
     },
