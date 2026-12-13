@@ -19,6 +19,7 @@ function buildSetExpr(rawName, value) {
     '',
     '  var wins = collectWindows(window, [], 0);',
     '  var setCount = 0;',
+    '  var before = null;',
     '  var readBack = null;',
     '  var frameUsed = null;',
     '',
@@ -37,6 +38,10 @@ function buildSetExpr(rawName, value) {
     '      var id = node.id || null;',
     '      if (nm !== target && id !== target) { continue; }',
     '',
+    '      if (before == null) {',
+    '        try { before = String(readValue(node, jq)); } catch (e) { before = ""; }',
+    '      }',
+    '',
     '      if (nodeIsControl(node)) {',
     '        try { if (jq) { jq(node).val(value); } else { node.value = value; } } catch (e) { node.value = value; }',
     '        // Evento nativo: o jQuery do Fluig ja escuta. Nao usar trigger do jQuery junto.',
@@ -51,7 +56,7 @@ function buildSetExpr(rawName, value) {
     '    }',
     '  }',
     '',
-    '  return { target: target, setCount: setCount, readBack: readBack, frame: frameUsed };',
+    '  return { target: target, setCount: setCount, before: before, readBack: readBack, frame: frameUsed };',
     '})()'
   ].join('\n');
 }

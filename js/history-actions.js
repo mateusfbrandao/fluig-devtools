@@ -61,17 +61,24 @@ function recordSet(rawName, oldValue, newValue, target) {
 // Historico — acoes das entradas
 // ---------------------------------------------------------------------------
 
-// Restaurar: preenche os inputs da secao com o valor ANTERIOR e ja dispara o
-// passo de resolucao, caindo direto na confirmacao. Um clique para chegar la,
-// mas a alteracao em si continua passando pela confirmacao obrigatoria.
+// Restaurar devolve o valor anterior no DOM e relê o campo. Não grava no Fluig.
 function restoreFromHistory(kind, id) {
   var e = findHistoryEntry(kind, id);
-  if (!e || !e.canRestore) { return; }
-  var rf = document.getElementById('read-field');
-  if (rf && e.fieldName) {
-    rf.value = e.fieldName;
-    readField();
-  }
+  if (!e || !e.canRestore || !e.fieldName) { return; }
+  var oldValue = e.oldValue != null ? String(e.oldValue) : '';
+  evalInPage(buildSetExpr(e.fieldName, oldValue))
+    .then(function (res) {
+      if (!res || res.setCount === 0) { return; }
+      var readBackVal = res.readBack != null ? String(res.readBack) : oldValue;
+      var before = res.before != null ? String(res.before) : '';
+      recordSet(e.fieldName, before, readBackVal, { name: e.fieldName });
+      var rf = document.getElementById('read-field');
+      if (rf) {
+        rf.value = e.fieldName;
+        readField();
+      }
+    })
+    .catch(function () {});
 }
 
 // Reler: leitura nao altera nada, entao roda direto.

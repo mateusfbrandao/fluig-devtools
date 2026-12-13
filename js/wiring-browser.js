@@ -93,6 +93,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
           return;
         }
         var readBackVal = res.readBack != null ? res.readBack : newVal;
+        var oldVal = res.before != null ? String(res.before) : (selected.value != null ? String(selected.value) : '');
         if (selected.zoom) {
           if (selected.zoom.display === selected.zoom.stored) {
             selected.zoom.display = String(readBackVal);
@@ -100,7 +101,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
           selected.zoom.stored = String(readBackVal);
         }
         selected.value = readBackVal;
-        recordSet(selected.rawName, selected.value, readBackVal, { name: selected.rawName, type: selected.type, disabled: selected.disabled });
+        recordSet(selected.rawName, oldVal, readBackVal, { name: selected.rawName, type: selected.type, disabled: selected.disabled });
         // Atualiza o valor no index em memoria
         for (var bi = 0; bi < browserRows.length; bi++) {
           if (browserRows[bi].name === selected.rawName || (browserRows[bi].child === selected.rowIdx && browserRows[bi].logical === selected.colName)) {

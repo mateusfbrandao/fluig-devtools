@@ -55,7 +55,8 @@ document.getElementById('read-output').addEventListener('click', function (e) {
           return;
         }
         var readBackVal = res.readBack != null ? res.readBack : newVal;
-        recordSet(rawName, '', readBackVal, { name: rawName });
+        var oldVal = res.before != null ? String(res.before) : '';
+        recordSet(rawName, oldVal, readBackVal, { name: rawName });
         if (statusEl) { statusEl.innerHTML = '<span class="ok">✓ Valor aplicado no DOM (' + esc(res.setCount) + ' elemento(s))!</span>'; }
       })
       .catch(function (err) {
