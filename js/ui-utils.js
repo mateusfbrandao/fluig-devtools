@@ -102,7 +102,9 @@ function esc(value) {
   return String(value)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function renderValue(v) {
@@ -112,6 +114,7 @@ function renderValue(v) {
 function matchTags(m) {
   var tags = [];
   if (m.disabled) { tags.push('<span class="tag warn">desabilitado (_)</span>'); }
+  if (m.readOnly) { tags.push('<span class="tag">readonly</span>'); }
   if (m.visible === false) { tags.push('<span class="tag">oculto / hidden</span>'); }
   if (m.child) { tags.push('<span class="tag">linha ' + esc(m.child) + '</span>'); }
   if (m.zoom || m.type === 'zoom') { tags.push('<span class="tag">zoom</span>'); }

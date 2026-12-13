@@ -161,15 +161,6 @@
         font-weight: 500;
         letter-spacing: 0;
       }
-      .topbar-version {
-        font-family: var(--mono);
-        font-size: 10.5px;
-        color: var(--ash);
-        background: var(--sunken);
-        border: 1px solid var(--line-soft);
-        padding: 1px 6px;
-        border-radius: var(--r-pill);
-      }
       .topbar-gh {
         display: inline-flex;
         align-items: center;
@@ -459,6 +450,8 @@
       }
 
       .confirm {
+        flex: 0 0 auto;
+        margin-top: 8px;
         padding: 14px;
         background: var(--warn-bg);
         border: 1px solid var(--warn-line);
@@ -751,139 +744,11 @@
 
       /* Aba Processo --------------------------------------------------------- */
 
-      .context {
-        padding: 12px 14px;
-      }
-      .context-head {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .context-head h2 {
-        font-size: 13px;
-      }
-      .context-head #solicitacao-status {
-        margin-left: auto;
-        font-size: 11px;
-      }
-      .ctx-status-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        font-size: 11px;
-        color: var(--ash);
-      }
-      .ctx-status-pill.ok {
-        color: var(--ok);
-      }
-      .ctx-status-pill.err {
-        color: var(--err);
-      }
-      .ctx-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: currentColor;
-        display: inline-block;
-      }
       .context-body {
         margin-top: 8px;
       }
       .context-body:empty {
         display: none;
-      }
-      .context-body .row {
-        margin: 2px 0;
-      }
-      .ctx-grid-ids {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
-        gap: 8px;
-      }
-      .ctx-grid-meta {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-        gap: 8px;
-        margin-top: 8px;
-      }
-      .ctx-card {
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-        gap: 4px;
-        padding: 7px 10px;
-        background: var(--sunken);
-        border: 1px solid var(--line-soft);
-        border-radius: 8px;
-        cursor: pointer;
-        user-select: none;
-        min-width: 0;
-        transition: border-color 120ms, background-color 120ms, transform 80ms;
-      }
-      .ctx-card:hover {
-        border-color: var(--teal);
-        background: var(--card);
-      }
-      .ctx-card:active {
-        transform: translateY(1px);
-      }
-      .ctx-card.copied {
-        border-color: var(--ok) !important;
-        background: rgba(139, 179, 124, 0.08);
-      }
-      .ctx-card-top {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 6px;
-      }
-      .ctx-label {
-        font-size: 10px;
-        font-weight: 600;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--ash);
-      }
-      .ctx-copy-ico {
-        display: inline-flex;
-        align-items: center;
-        color: var(--ash);
-        opacity: 0.65;
-        transition: color 120ms, opacity 120ms;
-      }
-      .ctx-card:hover .ctx-copy-ico {
-        color: var(--teal);
-        opacity: 1;
-      }
-      .ctx-card.copied .ctx-copy-ico,
-      .ctx-card.copied .ctx-copy-ico svg {
-        color: var(--ok) !important;
-        stroke: var(--ok) !important;
-        opacity: 1;
-      }
-      .ctx-val {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        min-width: 0;
-        font-size: 13px;
-        font-weight: 500;
-      }
-      .ctx-val code {
-        padding: 0;
-        background: transparent;
-        border: none;
-        font-size: 13px;
-        font-weight: 500;
-        color: var(--ink);
-      }
-      .ctx-val code.ok {
-        color: var(--ok);
-      }
-      .ctx-code-truncate {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
       }
 
       /* Botão icone (inline, sem borda — para ações secundárias como
@@ -996,14 +861,6 @@
 
       /* Browser de campos (aba Ler) --------------------------------------- */
 
-      .field-browser {
-        margin-top: 16px;
-        padding-top: 12px;
-        border-top: 1px solid var(--line-soft);
-      }
-      .field-browser .dump-filter-row {
-        margin-bottom: 8px;
-      }
       .browser-group-title {
         font-size: 11px;
         font-weight: 500;
@@ -1071,16 +928,6 @@
       .browser-table-toolbar .chip {
         font-size: 11px;
         padding: 2px 8px;
-      }
-      .browser-row-header {
-        font-size: 11px;
-        font-weight: 500;
-        color: var(--teal);
-        padding: 6px 4px 2px;
-        margin-top: 4px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
       }
 
       /* DataGrid Container (Estilo DataGrip) ------------------------------- */
@@ -1345,10 +1192,6 @@
       .dump-options input:disabled + * {
         opacity: 0.5;
       }
-      .dump-hint {
-        margin: 0 0 10px;
-        font-size: 11px;
-      }
 
       /* Aba Rede Fluig (Monitor ao vivo) ----------------------------------- */
       .net-toolbar {
@@ -1504,7 +1347,6 @@
         flex: 1 1 120px;
       }
       .ds-constraint select,
-      .ds-form select,
       input[type="number"] {
         font: inherit;
         padding: 8px 10px;
@@ -1674,34 +1516,6 @@
       .ctx-strip-empty {
         color: var(--graphite);
         font-size: 13px;
-      }
-      .ctx-chip {
-        display: inline-flex;
-        align-items: baseline;
-        gap: 6px;
-        max-width: 100%;
-        padding: 4px 8px;
-        background: var(--sunken);
-        border: 1px solid var(--line-soft);
-        border-radius: var(--r-btn);
-        color: var(--ink);
-        font: inherit;
-        cursor: pointer;
-      }
-      .ctx-chip:hover {
-        border-color: var(--teal);
-      }
-      .ctx-chip-k {
-        color: var(--graphite);
-        font-size: 11px;
-      }
-      .ctx-chip-v {
-        font-family: var(--mono);
-        font-size: 12px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        max-width: 280px;
       }
 
       #widget-page.context-body {

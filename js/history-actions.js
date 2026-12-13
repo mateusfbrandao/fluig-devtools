@@ -44,6 +44,15 @@ function recordRead(typed, matches) {
 // Uma alteracao no DOM. `newValue` e o read-back (o que de fato ficou no campo),
 // nao o que foi pedido.
 function recordSet(rawName, oldValue, newValue, target) {
+  var meta = target ? {
+    name: rawName,
+    type: target.type || '',
+    disabled: !!target.disabled,
+    readOnly: !!target.readOnly,
+    child: target.child || null,
+    table: target.table || '',
+    zoom: !!target.zoom
+  } : { name: rawName };
   pushHistory('set', {
     label: rawName,
     tags: target ? matchTags(target) : '',
@@ -52,7 +61,11 @@ function recordSet(rawName, oldValue, newValue, target) {
       { k: 'novo', v: '<code>' + renderValue(newValue) + '</code>' }
     ],
     fieldName: rawName,
+    rawName: rawName,
     oldValue: oldValue,
+    newValue: newValue,
+    type: meta.type || '',
+    meta: meta,
     canRestore: true
   });
 }
@@ -61,7 +74,7 @@ function recordSet(rawName, oldValue, newValue, target) {
 // Historico — acoes das entradas
 // ---------------------------------------------------------------------------
 
-// Restaurar devolve o valor anterior no DOM e relê o campo. Não grava no Fluig.
+// Restaurar devolve o valor anterior no DOM sem sobrescrever a busca ativa. Nao grava no Fluig.
 function restoreFromHistory(kind, id) {
   var e = findHistoryEntry(kind, id);
   if (!e || !e.canRestore || !e.fieldName) { return; }
@@ -71,11 +84,30 @@ function restoreFromHistory(kind, id) {
       if (!res || res.setCount === 0) { return; }
       var readBackVal = res.readBack != null ? String(res.readBack) : oldValue;
       var before = res.before != null ? String(res.before) : '';
-      recordSet(e.fieldName, before, readBackVal, { name: e.fieldName });
-      var rf = document.getElementById('read-field');
-      if (rf) {
-        rf.value = e.fieldName;
-        readField();
+      var baseMeta = e.meta || {};
+      var restoreTarget = {
+        name: e.fieldName,
+        type: (res.type != null && res.type !== '') ? res.type : (baseMeta.type || ''),
+        disabled: res.disabled != null ? !!res.disabled : !!baseMeta.disabled,
+        readOnly: res.readOnly != null ? !!res.readOnly : !!baseMeta.readOnly,
+        child: baseMeta.child || null,
+        table: baseMeta.table || '',
+        zoom: !!baseMeta.zoom
+      };
+      recordSet(e.fieldName, before, readBackVal, restoreTarget);
+      if (typeof syncRestoredFieldInBrowser === 'function') {
+        syncRestoredFieldInBrowser(e.fieldName, readBackVal);
+      }
+      var ro = document.getElementById('read-output');
+      if (ro && ro.querySelectorAll) {
+        var btns = ro.querySelectorAll('[data-match-apply-dom]');
+        for (var i = 0; i < btns.length; i++) {
+          if (btns[i].getAttribute('data-match-apply-dom') === e.fieldName) {
+            var cardId = btns[i].getAttribute('data-card-id');
+            var ta = cardId ? document.getElementById('match-val-' + cardId) : null;
+            if (ta) { ta.value = readBackVal; }
+          }
+        }
       }
     })
     .catch(function () {});

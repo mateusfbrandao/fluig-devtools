@@ -8,7 +8,7 @@
     <div class="topbar">
       <div class="topbar-brand">
         <img class="topbar-logo" src="icons/icon48.png" width="20" height="20" alt="" />
-        <h1 title="Fluig devtools v1.0.0">Fluig devtools</h1>
+        <h1 title="Fluig devtools v1.0.1">Fluig devtools</h1>
       </div>
       <a class="topbar-gh" href="https://github.com/mateusfbrandao/fluig-devtools" target="_blank" rel="noopener noreferrer" title="Abrir repositório no GitHub" aria-label="Abrir repositório no GitHub">
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -140,6 +140,7 @@
         <button id="btn-ds-copy" type="button">Copiar JSON</button>
         <span id="ds-status" class="muted"></span>
       </div>
+      <div id="ds-confirm" class="confirm" hidden></div>
       <div id="ds-result" class="out"></div>
     </section>
     </div>
@@ -190,7 +191,7 @@
       <fieldset class="dump-options">
         <legend>Incluir no dump</legend>
         <label><input type="checkbox" id="dump-opt-fields" checked /> Campos e tabelas</label>
-        <label><input type="checkbox" id="dump-opt-logs" checked /> Logs do console</label>
+        <label title="Ativa a captura opt-in de console.* (log, info, warn, error, debug) na página inspecionada"><input type="checkbox" id="dump-opt-logs" /> Capturar logs do console (opt-in na página)</label>
         <label><input type="checkbox" id="dump-opt-context" checked /> Contexto (solicitação, usuário)</label>
         <label><input type="checkbox" id="dump-opt-datasets" checked /> Chamadas de dataset</label>
         <label><input type="checkbox" id="dump-opt-rest" checked /> Chamadas REST</label>
@@ -219,7 +220,6 @@
     <script src="js/autocomplete.js"></script>
     <script src="js/history-actions.js"></script>
     <script src="js/read.js"></script>
-    <script src="js/set.js"></script>
     <script src="js/dump-sanitize.js"></script>
     <script src="js/dump-network.js"></script>
     <script src="js/network-monitor.js"></script>

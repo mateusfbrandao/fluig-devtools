@@ -56,7 +56,39 @@ document.getElementById('read-output').addEventListener('click', function (e) {
         }
         var readBackVal = res.readBack != null ? res.readBack : newVal;
         var oldVal = res.before != null ? String(res.before) : '';
-        recordSet(rawName, oldVal, readBackVal, { name: rawName });
+        var childMatch = String(rawName).match(/___(\d+)$/);
+        var meta = {
+          name: rawName,
+          type: (res.type != null && res.type !== '') ? res.type : '',
+          disabled: !!res.disabled,
+          readOnly: !!res.readOnly,
+          child: childMatch ? childMatch[1] : null,
+          table: '',
+          zoom: false
+        };
+        if (typeof browserRows !== 'undefined' && Array.isArray(browserRows)) {
+          for (var ri = 0; ri < browserRows.length; ri++) {
+            if (browserRows[ri].name === rawName) {
+              if (!meta.type && browserRows[ri].type) { meta.type = browserRows[ri].type; }
+              if (!meta.table && browserRows[ri].table) { meta.table = browserRows[ri].table; }
+              if (!meta.child && browserRows[ri].child) { meta.child = browserRows[ri].child; }
+              if (browserRows[ri].zoom) { meta.zoom = true; }
+              break;
+            }
+          }
+        }
+        if (typeof browserFields !== 'undefined' && Array.isArray(browserFields)) {
+          var lg = String(rawName).replace(/___\d+$/, '').replace(/^_/, '');
+          for (var fi = 0; fi < browserFields.length; fi++) {
+            if (browserFields[fi].logical === lg) {
+              if (!meta.type && browserFields[fi].type) { meta.type = browserFields[fi].type; }
+              if (!meta.table && browserFields[fi].table) { meta.table = browserFields[fi].table; }
+              if (browserFields[fi].type === 'zoom') { meta.zoom = true; }
+              break;
+            }
+          }
+        }
+        recordSet(rawName, oldVal, readBackVal, meta);
         if (statusEl) { statusEl.innerHTML = '<span class="ok">✓ Valor aplicado no DOM (' + esc(res.setCount) + ' elemento(s))!</span>'; }
       })
       .catch(function (err) {

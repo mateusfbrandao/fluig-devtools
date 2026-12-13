@@ -319,17 +319,6 @@ function buildDocumentIdExpr() {
   ].join('\n');
 }
 
-function renderCtxCard(label, copyVal, valueHtml) {
-  var copyEsc = esc(copyVal != null ? copyVal : '').replace(/"/g, '&quot;');
-  return '<div class="ctx-card" data-copy="' + copyEsc + '" title="Clique para copiar ' + copyEsc + '">' +
-    '<div class="ctx-card-top">' +
-    '<span class="ctx-label">' + esc(label) + '</span>' +
-    '<span class="ctx-copy-ico">' + COPY_SVG + '</span>' +
-    '</div>' +
-    '<div class="ctx-val">' + valueHtml + '</div>' +
-    '</div>';
-}
-
 function ctxRow(label, value, valueClass) {
   var text = value == null ? '' : String(value);
   if (!text) { return ''; }
@@ -758,6 +747,7 @@ function buildFlowStartExpr(spec) {
     '        if (next.length >= 8) { break; }',
     '      }',
     '    }',
+    '    if (!Object.prototype.hasOwnProperty.call(jobs, spec.id)) { return; }',
     '    jobs[spec.id] = {',
     '      status: "ok",',
     '      assignees: assignees,',
@@ -827,7 +817,20 @@ function buildFlowPollExpr(id) {
     '  for (var i = 0; i < wins.length; i++) {',
     '    try {',
     '      var jobs = wins[i].__FLUIG_DEBUG_DS__;',
-    '      if (jobs && jobs[id]) { return jobs[id]; }',
+    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id) && jobs[id]) {',
+    '        var job = jobs[id];',
+    '        if (job.status === "ok" || job.status === "error") {',
+    '          var copy = {};',
+    '          var keys = Object.keys(job);',
+    '          for (var k = 0; k < keys.length; k++) { copy[keys[k]] = job[keys[k]]; }',
+    '          delete jobs[id];',
+    '          if (Object.keys(jobs).length === 0) {',
+    '            try { delete wins[i].__FLUIG_DEBUG_DS__; } catch (e2) { wins[i].__FLUIG_DEBUG_DS__ = undefined; }',
+    '          }',
+    '          return copy;',
+    '        }',
+    '        return job;',
+    '      }',
     '    } catch (e) {}',
     '  }',
     '  return { status: "missing" };',
@@ -850,7 +853,7 @@ function startFlowLoad(result) {
   flowCache = null;
   var token = ++flowToken;
   var spec = {
-    id: 'flow-' + Date.now(),
+    id: 'flow-' + Date.now() + '_' + token,
     isNew: !!result.isNew,
     numProcess: result.numProcess ? String(result.numProcess) : '',
     processId: meta.processId ? String(meta.processId) : '',
@@ -861,18 +864,27 @@ function startFlowLoad(result) {
   };
   evalInPage(buildFlowStartExpr(spec), { track: true })
     .then(function (started) {
-      if (token !== flowToken) { return; }
+      if (token !== flowToken) {
+        cleanupDsJob(spec.id);
+        return;
+      }
       if (!started || !started.ok) {
         if (flowCacheKey === key) { flowCacheKey = ''; }
         return;
       }
       var attempts = 0;
       function poll() {
-        if (token !== flowToken) { return; }
+        if (token !== flowToken) {
+          cleanupDsJob(spec.id);
+          return;
+        }
         attempts++;
         evalInPage(buildFlowPollExpr(spec.id))
           .then(function (job) {
-            if (token !== flowToken) { return; }
+            if (token !== flowToken) {
+              cleanupDsJob(spec.id);
+              return;
+            }
             if (job && job.status === 'ok') {
               flowCache = job;
               if (solicitacaoView && flowKey(solicitacaoView) === key) {
@@ -882,17 +894,33 @@ function startFlowLoad(result) {
               return;
             }
             if (job && job.status === 'error') { return; }
-            if (attempts < 40) { setTimeout(poll, 200); }
+            if (attempts < 40) {
+              setTimeout(poll, 200);
+              return;
+            }
+            cleanupDsJob(spec.id);
           })
           .catch(function () {
-            if (token !== flowToken) { return; }
-            if (attempts < 40) { setTimeout(poll, 200); }
+            if (token !== flowToken) {
+              cleanupDsJob(spec.id);
+              return;
+            }
+            if (attempts < 40) {
+              setTimeout(poll, 200);
+              return;
+            }
+            cleanupDsJob(spec.id);
           });
       }
       poll();
     })
     .catch(function () {
-      if (token === flowToken && flowCacheKey === key) { flowCacheKey = ''; }
+      if (token !== flowToken) {
+        cleanupDsJob(spec.id);
+        return;
+      }
+      if (flowCacheKey === key) { flowCacheKey = ''; }
+      cleanupDsJob(spec.id);
     });
 }
 
@@ -1005,6 +1033,7 @@ function buildHistoryStartExpr(spec) {
     '  function finish() {',
     '    if (finished) { return; }',
     '    finished = true;',
+    '    if (!Object.prototype.hasOwnProperty.call(jobs, spec.id)) { return; }',
     '    if (bagFail.history) { jobs[spec.id] = { status: "error" }; return; }',
     '    jobs[spec.id] = { status: "ok", history: bag.history || [], tasks: bag.tasks || [], states: bag.states || [] };',
     '  }',
@@ -1080,7 +1109,7 @@ function startHistoryLoad(result) {
   var token = ++historyToken;
   var meta = result.process || {};
   var spec = {
-    id: 'hist-' + Date.now(),
+    id: 'hist-' + Date.now() + '_' + token,
     numProcess: String(result.numProcess),
     processId: meta.processId ? String(meta.processId) : '',
     version: meta.version != null && String(meta.version) !== '' ? String(meta.version) : ''
@@ -1088,18 +1117,27 @@ function startHistoryLoad(result) {
   var currentMovto = meta.currentMovto != null ? String(meta.currentMovto) : '';
   evalInPage(buildHistoryStartExpr(spec), { track: true })
     .then(function (started) {
-      if (token !== historyToken) { return; }
+      if (token !== historyToken) {
+        cleanupDsJob(spec.id);
+        return;
+      }
       if (!started || !started.ok) {
         applyHistory(key, token, { ok: false });
         return;
       }
       var attempts = 0;
       function poll() {
-        if (token !== historyToken) { return; }
+        if (token !== historyToken) {
+          cleanupDsJob(spec.id);
+          return;
+        }
         attempts++;
         evalInPage(buildFlowPollExpr(spec.id))
           .then(function (job) {
-            if (token !== historyToken) { return; }
+            if (token !== historyToken) {
+              cleanupDsJob(spec.id);
+              return;
+            }
             if (job && job.status === 'ok') {
               var joined = joinMovimentos(job.history, job.tasks, job.states, currentMovto);
               applyHistory(key, token, {
@@ -1114,18 +1152,27 @@ function startHistoryLoad(result) {
               return;
             }
             if (attempts < 40) { setTimeout(poll, 200); return; }
+            cleanupDsJob(spec.id);
             applyHistory(key, token, { ok: false });
           })
           .catch(function () {
-            if (token !== historyToken) { return; }
+            if (token !== historyToken) {
+              cleanupDsJob(spec.id);
+              return;
+            }
             if (attempts < 40) { setTimeout(poll, 200); return; }
+            cleanupDsJob(spec.id);
             applyHistory(key, token, { ok: false });
           });
       }
       poll();
     })
     .catch(function () {
-      if (token !== historyToken) { return; }
+      if (token !== historyToken) {
+        cleanupDsJob(spec.id);
+        return;
+      }
+      cleanupDsJob(spec.id);
       applyHistory(key, token, { ok: false });
     });
 }

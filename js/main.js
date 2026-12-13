@@ -13,14 +13,11 @@ document.getElementById('btn-read-history').addEventListener('click', function (
 document.addEventListener('click', function (e) {
   if (!e.target.closest) { return; }
 
-  // Copiar valor textual estatico (data-copy ou data-browse-copy)
-  var copyBtn = e.target.closest('[data-copy], [data-browse-copy]');
+  // Copiar valor textual estatico (data-copy)
+  var copyBtn = e.target.closest('[data-copy]');
   if (copyBtn) {
     e.preventDefault();
     var valToCopy = copyBtn.getAttribute('data-copy');
-    if (valToCopy == null) {
-      valToCopy = copyBtn.getAttribute('data-browse-copy');
-    }
     copyWithFeedback(valToCopy, copyBtn);
     return;
   }
@@ -158,6 +155,8 @@ var pageWatchSig = '';
 var pageWatchReady = false;
 var pageWatchTimer = null;
 var pageWatchGen = 0;
+var panelVisible = true;
+var pendingRefreshOnShow = false;
 
 var PAGE_SIG_EXPR = [
   '(function () {',
@@ -202,8 +201,23 @@ function readPageSignature() {
   }, function () { return ''; });
 }
 
+function syncConsoleLogHookIfEnabled() {
+  var opt = document.getElementById('dump-opt-logs');
+  if (opt && opt.checked && typeof installConsoleLogHook === 'function') {
+    installConsoleLogHook();
+  }
+}
+
 function refreshInspectedPage() {
   invalidateFieldIndex();
+  if (typeof dsCatalogRequested !== 'undefined') {
+    dsCatalogRequested = false;
+    var dadosPanel = document.getElementById('tab-dados');
+    if (dadosPanel && !dadosPanel.hidden && typeof dsLoadCatalog === 'function') {
+      dsLoadCatalog();
+    }
+  }
+  syncConsoleLogHookIfEnabled();
   loadSolicitacao();
   loadFieldBrowser();
   if (typeof widgetScan !== 'undefined') {
@@ -214,6 +228,23 @@ function refreshInspectedPage() {
     }
   }
 }
+
+window.setPanelVisible = function (visible) {
+  var next = !!visible;
+  if (panelVisible === next) { return; }
+  panelVisible = next;
+  if (panelVisible) {
+    if (pendingRefreshOnShow) {
+      pendingRefreshOnShow = false;
+      refreshInspectedPage();
+      readPageSignature().then(function (sig) {
+        if (panelVisible && sig) { pageWatchSig = sig; }
+      }, function () {});
+    } else {
+      readPageSignature().then(notePageSignature, function () {});
+    }
+  }
+};
 
 function notePageSignature(sig) {
   if (!sig) { return; }
@@ -229,7 +260,11 @@ function notePageSignature(sig) {
 
 function schedulePageWatch() {
   var gen = ++pageWatchGen;
-  if (pageWatchTimer) { clearTimeout(pageWatchTimer); }
+  if (pageWatchTimer) { clearTimeout(pageWatchTimer); pageWatchTimer = null; }
+  if (!panelVisible) {
+    pendingRefreshOnShow = true;
+    return;
+  }
   var delays = [500, 1800, 4500, 10000];
   var step = 0;
   function arm() {
@@ -237,8 +272,16 @@ function schedulePageWatch() {
     pageWatchTimer = setTimeout(function () {
       pageWatchTimer = null;
       if (gen !== pageWatchGen) { return; }
+      if (!panelVisible) {
+        pendingRefreshOnShow = true;
+        return;
+      }
       readPageSignature().then(function (sig) {
         if (gen !== pageWatchGen) { return; }
+        if (!panelVisible) {
+          pendingRefreshOnShow = true;
+          return;
+        }
         notePageSignature(sig);
         step++;
         if (step < delays.length && gen === pageWatchGen) { arm(); }
@@ -257,10 +300,25 @@ chrome.devtools.network.onNavigated.addListener(function () {
     dsCatalogRequested = false;
   }
 
+  var preserveEl = document.getElementById('net-opt-preserve');
+  if (preserveEl && !preserveEl.checked) {
+    clearNetworkMonitor();
+  }
+
+  if (navPageTimer) { clearTimeout(navPageTimer); navPageTimer = null; }
+  if (!panelVisible) {
+    pendingRefreshOnShow = true;
+    return;
+  }
+
   // Aguarda 350ms para a nova pagina instanciar o Execution Context no V8
-  if (navPageTimer) { clearTimeout(navPageTimer); }
   navPageTimer = setTimeout(function () {
     navPageTimer = null;
+    if (!panelVisible) {
+      pendingRefreshOnShow = true;
+      return;
+    }
+    syncConsoleLogHookIfEnabled();
     loadSolicitacao();
     loadFieldBrowser();
     if (typeof widgetScan !== 'undefined') {
@@ -270,18 +328,20 @@ chrome.devtools.network.onNavigated.addListener(function () {
         loadWidgets();
       }
     }
+    var dadosPanel = document.getElementById('tab-dados');
+    if (dadosPanel && !dadosPanel.hidden && typeof dsLoadCatalog === 'function') {
+      dsLoadCatalog();
+    }
     schedulePageWatch();
   }, 350);
-
-  var preserveEl = document.getElementById('net-opt-preserve');
-  if (preserveEl && !preserveEl.checked) {
-    clearNetworkMonitor();
-  }
 });
 
 setInterval(function () {
-  if (navPageTimer) { return; }
-  readPageSignature().then(notePageSignature, function () {});
+  if (!panelVisible || navPageTimer) { return; }
+  readPageSignature().then(function (sig) {
+    if (!panelVisible) { return; }
+    notePageSignature(sig);
+  }, function () {});
 }, 2000);
 
 // Aba Rede Fluig: filtros, recarga, limpeza e acoes do inspector
@@ -378,4 +438,12 @@ function syncDumpOptions() {
 }
 document.getElementById('dump-opt-datasets').addEventListener('change', syncDumpOptions);
 document.getElementById('dump-opt-rest').addEventListener('change', syncDumpOptions);
+var dumpOptLogsEl = document.getElementById('dump-opt-logs');
+if (dumpOptLogsEl) {
+  dumpOptLogsEl.addEventListener('change', function () {
+    if (dumpOptLogsEl.checked && typeof installConsoleLogHook === 'function') {
+      installConsoleLogHook();
+    }
+  });
+}
 syncDumpOptions();

@@ -12,6 +12,7 @@ var formDocPending = '';
 var formDocKey = '';
 var formDocTries = 0;
 var formDocTryKey = '';
+var formDocSeq = 0;
 
 function formMetaText() {
   for (var i = 0; i < arguments.length; i++) {
@@ -246,6 +247,7 @@ function buildFormDocExpr(spec) {
     '  function finish(rows, failed) {',
     '    if (done) { return; }',
     '    done = true;',
+    '    if (!Object.prototype.hasOwnProperty.call(jobs, spec.id)) { return; }',
     '    if (failed) { jobs[spec.id] = { status: "error" }; return; }',
     '    var summary = summarize(rows || []);',
     '    summary.status = "ok";',
@@ -278,7 +280,20 @@ function buildFormDocPollExpr(id) {
     '  for (var i = 0; i < wins.length; i++) {',
     '    try {',
     '      var jobs = wins[i].__FLUIG_DEBUG_DS__;',
-    '      if (jobs && jobs[id]) { return jobs[id]; }',
+    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id) && jobs[id]) {',
+    '        var job = jobs[id];',
+    '        if (job.status === "ok" || job.status === "error") {',
+    '          var copy = {};',
+    '          var keys = Object.keys(job);',
+    '          for (var k = 0; k < keys.length; k++) { copy[keys[k]] = job[keys[k]]; }',
+    '          delete jobs[id];',
+    '          if (Object.keys(jobs).length === 0) {',
+    '            try { delete wins[i].__FLUIG_DEBUG_DS__; } catch (e2) { wins[i].__FLUIG_DEBUG_DS__ = undefined; }',
+    '          }',
+    '          return copy;',
+    '        }',
+    '        return job;',
+    '      }',
     '    } catch (e) {}',
     '  }',
     '  return { status: "missing" };',
@@ -372,24 +387,33 @@ function startFormDocument(info) {
   formDocPending = key;
   var token = formMetaToken;
   var spec = {
-    id: 'formdoc-' + Date.now(),
+    id: 'formdoc-' + Date.now() + '_' + (++formDocSeq),
     documentId: String(queryId),
     version: info.version ? String(info.version) : ''
   };
   evalInPage(buildFormDocExpr(spec), { track: true })
     .then(function (started) {
-      if (token !== formMetaToken) { return; }
+      if (token !== formMetaToken) {
+        cleanupDsJob(spec.id);
+        return;
+      }
       if (!started || !started.ok) {
         if (formDocPending === key) { formDocPending = ''; }
         return;
       }
       var attempts = 0;
       function poll() {
-        if (token !== formMetaToken) { return; }
+        if (token !== formMetaToken) {
+          cleanupDsJob(spec.id);
+          return;
+        }
         attempts++;
         evalInPage(buildFormDocPollExpr(spec.id))
           .then(function (job) {
-            if (token !== formMetaToken) { return; }
+            if (token !== formMetaToken) {
+              cleanupDsJob(spec.id);
+              return;
+            }
             if (job && (job.status === 'ok' || job.status === 'error')) {
               if (formDocPending === key) { formDocPending = ''; }
               if (job.status === 'ok' && formMetaState) {
@@ -399,16 +423,35 @@ function startFormDocument(info) {
               }
               return;
             }
-            if (attempts < 40) { setTimeout(poll, 200); }
+            if (attempts < 40) {
+              setTimeout(poll, 200);
+              return;
+            }
+            if (formDocPending === key) { formDocPending = ''; }
+            cleanupDsJob(spec.id);
           })
           .catch(function () {
-            if (token === formMetaToken && attempts < 40) { setTimeout(poll, 200); }
+            if (token !== formMetaToken) {
+              cleanupDsJob(spec.id);
+              return;
+            }
+            if (attempts < 40) {
+              setTimeout(poll, 200);
+              return;
+            }
+            if (formDocPending === key) { formDocPending = ''; }
+            cleanupDsJob(spec.id);
           });
       }
       poll();
     })
     .catch(function () {
-      if (token === formMetaToken && formDocPending === key) { formDocPending = ''; }
+      if (token !== formMetaToken) {
+        cleanupDsJob(spec.id);
+        return;
+      }
+      if (formDocPending === key) { formDocPending = ''; }
+      cleanupDsJob(spec.id);
     });
 }
 

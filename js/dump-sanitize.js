@@ -15,12 +15,54 @@
 // (11 ou 14), para nao mascarar ids numericos dentro de textos maiores.
 
 var MASK_TEXT = '***';
-var MASK_NAME_RE = /(senha|password|passwd|pwd|token|secret|authorization|cookie|api[-_]?key|consumer[-_]?(key|secret)|csrf|credential)/i;
+var MASK_SHORT_TOKENS = ['rg', 'auth', 'chave', 'cvv', 'jwt', 'pwd'];
+var MASK_COMPOUND_TOKENS = ['api key', 'consumer key', 'consumer secret'];
+var MASK_SAFE_TERMS = [
+  'senha', 'password', 'passwd', 'token', 'secret', 'authorization',
+  'cookie', 'apikey', 'csrf', 'credential', 'cpf', 'cnpj',
+  'salario', 'remuneracao', 'cartao', 'bearer', 'session'
+];
 var MASK_QUERY_RE = /([?&](?:[^=&#]*(?:senha|password|passwd|pwd|token|secret|api[-_]?key|csrf|credential)[^=&#]*)=)[^&#]*/gi;
 var MASK_CPF_RE = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g;
 var MASK_CNPJ_RE = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/g;
 var MASK_EMAIL_RE = /\b([A-Za-z0-9._%+\-])[A-Za-z0-9._%+\-]*@([A-Za-z0-9.\-]+\.[A-Za-z]{2,})\b/g;
 var MASK_BEARER_RE = /\b(Bearer|Basic)\s+[A-Za-z0-9._~+\/=\-]{8,}/g;
+
+function normalizeKeyText(key) {
+  var s = String(key == null ? '' : key);
+  if (typeof s.normalize === 'function') {
+    s = s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  return s;
+}
+
+function keyTokens(key) {
+  var norm = normalizeKeyText(key);
+  var split = norm
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase();
+  return split.split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+function isSensitiveKey(key) {
+  if (!key) { return false; }
+  var normLower = normalizeKeyText(key).toLowerCase();
+  var tokens = keyTokens(key);
+  var i;
+
+  for (i = 0; i < tokens.length; i++) {
+    if (MASK_SHORT_TOKENS.indexOf(tokens[i]) >= 0) { return true; }
+  }
+  for (i = 0; i < tokens.length - 1; i++) {
+    if (MASK_COMPOUND_TOKENS.indexOf(tokens[i] + ' ' + tokens[i + 1]) >= 0) { return true; }
+  }
+  for (i = 0; i < MASK_SAFE_TERMS.length; i++) {
+    var term = MASK_SAFE_TERMS[i];
+    if (tokens.indexOf(term) >= 0 || normLower.indexOf(term) >= 0) { return true; }
+  }
+  return false;
+}
 
 // Contador de itens mascarados na execucao corrente (zerado por maskDump).
 var maskCount = 0;
@@ -43,7 +85,7 @@ function maskString(s) {
 // no caso de fields/tables): se for sensivel, o valor inteiro e mascarado.
 function maskDeep(value, key) {
   if (value == null) { return value; }
-  if (key && MASK_NAME_RE.test(key) && (typeof value !== 'object')) {
+  if (key && isSensitiveKey(key) && (typeof value !== 'object')) {
     if (value === '' ) { return value; }
     maskCount++;
     return MASK_TEXT;

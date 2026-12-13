@@ -185,6 +185,7 @@ function renderDataGripGrid(tbl, matchedRowsMap, shownRowKeys) {
         'data-dg-raw="' + esc(rawName) + '" ' +
         'data-dg-type="' + esc(cellItem ? (cellItem.type || '') : '') + '" ' +
         'data-dg-disabled="' + (cellItem && cellItem.disabled ? 'true' : 'false') + '" ' +
+        'data-dg-readonly="' + (cellItem && cellItem.readOnly ? 'true' : 'false') + '" ' +
         'title="Clique para inspecionar">';
       html += isEmpty ? '(vazio)' : esc(cellVal);
       html += '</td>';
@@ -420,13 +421,65 @@ function readFromBrowser(fieldLogical) {
   readField();
 }
 
-function setFromBrowser(fieldLogical, curVal) {
-  if (!fieldLogical) { return; }
-  var rf = document.getElementById('read-field');
-  if (rf) {
-    rf.value = fieldLogical;
-    readField();
-    rf.scrollIntoView({ block: 'center' });
+function syncRestoredFieldInBrowser(rawName, newVal) {
+  if (!rawName) { return; }
+  var valStr = newVal != null ? String(newVal) : '';
+  var s = valStr.replace(/\s+/g, ' ').replace(/^ | $/g, '');
+  var previewVal = s.length > 60 ? s.slice(0, 60) + '\u2026' : s;
+  var lg = String(rawName).replace(/___\d+$/, '').replace(/^_/, '');
+  var childMatch = String(rawName).match(/___(\d+)$/);
+  var child = childMatch ? childMatch[1] : null;
+
+  if (typeof fieldIndex !== 'undefined' && fieldIndex) {
+    var idxFields = fieldIndex.fields || [];
+    for (var fi = 0; fi < idxFields.length; fi++) {
+      if (idxFields[fi].logical === lg && (child === null || idxFields[fi].occurrences === 1)) {
+        idxFields[fi].value = previewVal;
+      }
+    }
+    var idxRows = fieldIndex.rows || [];
+    for (var ri = 0; ri < idxRows.length; ri++) {
+      if (idxRows[ri].name === rawName || (child !== null && idxRows[ri].child === child && idxRows[ri].logical === lg)) {
+        idxRows[ri].value = valStr;
+      }
+    }
+  }
+
+  for (var bi = 0; bi < browserFields.length; bi++) {
+    if (browserFields[bi].logical === lg && (child === null || browserFields[bi].occurrences === 1)) {
+      browserFields[bi].value = previewVal;
+    }
+  }
+
+  for (var br = 0; br < browserRows.length; br++) {
+    var rowItem = browserRows[br];
+    if (rowItem.name === rawName || (child !== null && rowItem.child === child && rowItem.logical === lg)) {
+      rowItem.value = valStr;
+      if (rowItem.zoom) {
+        if (rowItem.zoom.display === rowItem.zoom.stored) {
+          rowItem.zoom.display = valStr;
+        }
+        rowItem.zoom.stored = valStr;
+      }
+    }
+  }
+
+  for (var tName in browserSelectedCells) {
+    if (!Object.prototype.hasOwnProperty.call(browserSelectedCells, tName)) { continue; }
+    var sel = browserSelectedCells[tName];
+    if (sel && (sel.rawName === rawName || (child !== null && sel.rowIdx === child && sel.colName === lg))) {
+      sel.value = valStr;
+      if (sel.zoom) {
+        if (sel.zoom.display === sel.zoom.stored) {
+          sel.zoom.display = valStr;
+        }
+        sel.zoom.stored = valStr;
+      }
+    }
+  }
+
+  if (browserFields.length > 0 || browserRows.length > 0) {
+    renderFieldBrowser();
   }
 }
 

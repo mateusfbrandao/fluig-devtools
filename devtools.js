@@ -2,8 +2,7 @@
 //
 // Roda quando o DevTools (F12) e aberto sobre uma aba. Responsabilidades:
 //   1. Decidir SE a aba "Fluig devtools" deve existir (fingerprint de Fluig).
-//   2. Instalar o hook de captura de console na pagina (para o dump).
-//   3. Instalar o hook dos eventos de formulário (FORM_EVENT_HOOK_EXPR).
+//   2. Instalar o hook dos eventos de formulário (FORM_EVENT_HOOK_EXPR).
 //      Ele só observa a execução feita pelo Fluig; não chama os eventos.
 //
 // Regra de ativacao (decidida com a equipe): NAO usamos allowlist de URL, porque
@@ -16,7 +15,8 @@
 // forma assincrona, re-checamos por um tempo e a cada navegacao.
 
 var panelCreated = false;
-var hookInstalledForThisPage = false;
+var panelWindow = null;
+var formEventHookInstalled = false;
 
 // --- Fingerprint: avaliado NO CONTEXTO DA PAGINA. Retorna so dados serializaveis.
 var FINGERPRINT_EXPR = [
@@ -24,58 +24,6 @@ var FINGERPRINT_EXPR = [
   '  var hasWCMAPI = typeof WCMAPI !== "undefined";',
   '  var hasFLUIGC = typeof FLUIGC !== "undefined";',
   '  return { isFluig: hasWCMAPI || hasFLUIGC };',
-  '})()'
-].join('\n');
-
-// --- Hook de console: envolve console.* num ring buffer por frame, sem perder o
-// comportamento original. Idempotente (guarda __FLUIG_DEBUG_HOOK__). Instalado em
-// window + iframes de mesma origem. O dump (panel.js) le __FLUIG_DEBUG_LOGS__.
-var LOG_HOOK_EXPR = [
-  '(function () {',
-  '  function collectWindows(win, acc, depth) {',
-  '    acc.push(win);',
-  '    if (depth > 5) { return acc; }',
-  '    var frames; try { frames = win.frames; } catch (e) { return acc; }',
-  '    for (var i = 0; i < frames.length; i++) {',
-  '      try { var f = frames[i]; void f.document; collectWindows(f, acc, depth + 1); } catch (e) {}',
-  '    }',
-  '    return acc;',
-  '  }',
-  '  var wins = collectWindows(window, [], 0);',
-  '  var MAX = 300;',
-  '  var installed = 0;',
-  '  for (var i = 0; i < wins.length; i++) {',
-  '    var w = wins[i];',
-  '    try {',
-  '      if (w.__FLUIG_DEBUG_HOOK__) { continue; }',
-  '      var buf = w.__FLUIG_DEBUG_LOGS__ = (w.__FLUIG_DEBUG_LOGS__ || []);',
-  '      var push = function (level, msg) { try { buf.push({ level: level, msg: msg }); if (buf.length > MAX) { buf.shift(); } } catch (e) {} };',
-  '      var serialize = function (args) {',
-  '        var parts = [];',
-  '        for (var k = 0; k < args.length; k++) {',
-  '          var a = args[k];',
-  '          try { parts.push(typeof a === "string" ? a : JSON.stringify(a)); }',
-  '          catch (e) { try { parts.push(String(a)); } catch (e2) { parts.push("[unserializable]"); } }',
-  '        }',
-  '        return parts.join(" ");',
-  '      };',
-  '      var levels = ["log", "info", "warn", "error", "debug"];',
-  '      for (var j = 0; j < levels.length; j++) {',
-  '        (function (level) {',
-  '          try {',
-  '            var orig = w.console && w.console[level];',
-  '            if (typeof orig !== "function") { return; }',
-  '            w.console[level] = function () { push(level, serialize(arguments)); try { return orig.apply(this, arguments); } catch (e) {} };',
-  '          } catch (e) {}',
-  '        })(levels[j]);',
-  '      }',
-  '      try { w.addEventListener("error", function (ev) { push("error", "[onerror] " + (ev && ev.message ? ev.message : "")); }); } catch (e) {}',
-  '      try { w.addEventListener("unhandledrejection", function (ev) { push("error", "[unhandledrejection] " + (ev ? String(ev.reason) : "")); }); } catch (e) {}',
-  '      w.__FLUIG_DEBUG_HOOK__ = true;',
-  '      installed++;',
-  '    } catch (e) {}',
-  '  }',
-  '  return { installed: installed, frames: wins.length };',
   '})()'
 ].join('\n');
 
@@ -93,12 +41,6 @@ function detectFluig(callback) {
   });
 }
 
-function installLogHook() {
-  chrome.devtools.inspectedWindow.eval(LOG_HOOK_EXPR, function () {
-    if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
-  });
-}
-
 function installFormEventHook() {
   if (typeof FORM_EVENT_HOOK_EXPR !== 'string' || !FORM_EVENT_HOOK_EXPR) { return; }
   // O catálogo SOAP não roda aqui. loadFormEvents é quem lê os eventId, com track.
@@ -112,15 +54,34 @@ function check() {
     if (!(info && info.isFluig)) {
       return;
     }
-    if (!hookInstalledForThisPage) {
-      installLogHook();
+    if (!formEventHookInstalled) {
       installFormEventHook();
-      hookInstalledForThisPage = true;
+      formEventHookInstalled = true;
     }
     if (!panelCreated) {
       panelCreated = true;
-      chrome.devtools.panels.create('Fluig devtools', null, 'panel.html', function () {
+      chrome.devtools.panels.create('Fluig devtools', null, 'panel.html', function (panel) {
         if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
+        if (!panel) { return; }
+        if (panel.onShown) {
+          panel.onShown.addListener(function (win) {
+            panelWindow = win;
+            try {
+              if (win && typeof win.setPanelVisible === 'function') {
+                win.setPanelVisible(true);
+              }
+            } catch (e) {}
+          });
+        }
+        if (panel.onHidden) {
+          panel.onHidden.addListener(function () {
+            try {
+              if (panelWindow && typeof panelWindow.setPanelVisible === 'function') {
+                panelWindow.setPanelVisible(false);
+              }
+            } catch (e) {}
+          });
+        }
       });
     }
   });
@@ -135,7 +96,7 @@ var POLL_INTERVAL_MS = 800;
 function poll() {
   check();
   attempts += 1;
-  if ((!hookInstalledForThisPage || !panelCreated) && attempts < MAX_ATTEMPTS) {
+  if ((!formEventHookInstalled || !panelCreated) && attempts < MAX_ATTEMPTS) {
     setTimeout(poll, POLL_INTERVAL_MS);
   }
 }
@@ -146,7 +107,7 @@ poll();
 // para aguardar o motor V8 instanciar o Execution Context da nova pagina.
 var navDebounceTimer = null;
 chrome.devtools.network.onNavigated.addListener(function () {
-  hookInstalledForThisPage = false;
+  formEventHookInstalled = false;
   attempts = 0;
   if (navDebounceTimer) { clearTimeout(navDebounceTimer); }
   navDebounceTimer = setTimeout(function () {

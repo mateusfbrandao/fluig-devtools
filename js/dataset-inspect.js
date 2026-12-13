@@ -13,10 +13,75 @@ var DS_POLL_MS = 200;
 var DS_POLL_MAX = 225; // ~45s
 
 var dsRunToken = 0;
+var dsCatalogToken = 0;
 var dsLastPayload = null;
+var dsLastRawPayload = null;
 var dsCatalogItems = [];
 var dsRecentHistory = [];
 var dsCatalogRequested = false;
+
+var DS_MUTATING_TOKENS = [
+  'set', 'save', 'salva', 'salvar', 'grava', 'gravar',
+  'update', 'delete', 'deletar', 'remove', 'remover',
+  'create', 'criar', 'insere', 'inserir', 'exclui', 'excluir'
+];
+
+function dsNameTokens(name) {
+  if (name == null) { return []; }
+  var norm = String(name);
+  if (typeof norm.normalize === 'function') {
+    norm = norm.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  }
+  var split = norm
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .toLowerCase();
+  return split.split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+function isMutatingDatasetName(name) {
+  var tokens = dsNameTokens(name);
+  for (var i = 0; i < tokens.length; i++) {
+    if (DS_MUTATING_TOKENS.indexOf(tokens[i]) >= 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function dsHideConfirm() {
+  var box = document.getElementById('ds-confirm');
+  if (!box) { return; }
+  box.hidden = true;
+  box.innerHTML = '';
+}
+
+function dsShowConfirm(name) {
+  var box = document.getElementById('ds-confirm');
+  if (!box) { return; }
+  box.innerHTML =
+    '<p>O dataset <code>' + esc(name) + '</code> parece executar escrita ou alteração no servidor. ' +
+    'Deseja executar a consulta mesmo assim?</p>' +
+    '<div class="field-row">' +
+      '<button id="btn-ds-confirm-run" type="button" class="danger">Executar mesmo assim</button>' +
+      '<button id="btn-ds-confirm-cancel" type="button">Cancelar</button>' +
+    '</div>';
+  box.hidden = false;
+  var runBtn = document.getElementById('btn-ds-confirm-run');
+  if (runBtn) {
+    runBtn.addEventListener('click', function () {
+      dsHideConfirm();
+      dsRunQuery({ confirmed: true });
+    });
+  }
+  var cancelBtn = document.getElementById('btn-ds-confirm-cancel');
+  if (cancelBtn) {
+    cancelBtn.addEventListener('click', function () {
+      dsHideConfirm();
+      dsSetStatus('<span class="muted">Consulta cancelada.</span>');
+    });
+  }
+}
 
 var DS_SYSTEM_CATALOG = [
   { name: 'colleague', desc: 'Usuários e colaboradores cadastrados no Fluig', type: 'SYSTEM' },
@@ -181,13 +246,37 @@ function buildDsStartExpr(spec) {
     '  }',
     '  var jobs = dsWin.__FLUIG_DEBUG_DS__ || (dsWin.__FLUIG_DEBUG_DS__ = {});',
     '  jobs[spec.id] = { status: "pending" };',
+    '  var settled = false;',
+    '  function clearJob() {',
+    '    try {',
+    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, spec.id)) {',
+    '        delete jobs[spec.id];',
+    '        if (Object.keys(jobs).length === 0) {',
+    '          try { delete dsWin.__FLUIG_DEBUG_DS__; } catch (e2) { dsWin.__FLUIG_DEBUG_DS__ = undefined; }',
+    '        }',
+    '      }',
+    '    } catch (e) {}',
+    '  }',
+    '  var safetyTimer = setTimeout(function () {',
+    '    if (settled) { return; }',
+    '    settled = true;',
+    '    clearJob();',
+    '  }, 50000);',
     '  function finishOk(data) {',
+    '    if (settled) { return; }',
+    '    settled = true;',
+    '    try { clearTimeout(safetyTimer); } catch (e) {}',
+    '    if (!Object.prototype.hasOwnProperty.call(jobs, spec.id)) { return; }',
     '    var packed = pack(data);',
     '    if (!packed) { jobs[spec.id] = { status: "error", message: "O dataset não devolveu colunas nem linhas." }; return; }',
     '    packed.status = "ok";',
     '    jobs[spec.id] = packed;',
     '  }',
     '  function finishErr(xhr, textStatus, errorThrown) {',
+    '    if (settled) { return; }',
+    '    settled = true;',
+    '    try { clearTimeout(safetyTimer); } catch (e) {}',
+    '    if (!Object.prototype.hasOwnProperty.call(jobs, spec.id)) { return; }',
     '    var msg = errorThrown || textStatus || "falha na consulta";',
     '    try {',
     '      if (xhr && xhr.responseText) { msg = String(xhr.responseText).slice(0, 500); }',
@@ -212,9 +301,19 @@ function buildDsStartExpr(spec) {
     '      error: function (xhr, textStatus, errorThrown) { finishErr(xhr, textStatus, errorThrown); }',
     '    });',
     '    var immediate = pack(sync);',
-    '    if (immediate) { immediate.status = "ok"; jobs[spec.id] = immediate; }',
+    '    if (immediate) {',
+    '      settled = true;',
+    '      try { clearTimeout(safetyTimer); } catch (e) {}',
+    '      if (Object.prototype.hasOwnProperty.call(jobs, spec.id)) {',
+    '        immediate.status = "ok";',
+    '        jobs[spec.id] = immediate;',
+    '      }',
+    '    }',
     '    return { ok: true, id: spec.id };',
     '  } catch (e) {',
+    '    settled = true;',
+    '    try { clearTimeout(safetyTimer); } catch (e2) {}',
+    '    clearJob();',
     '    return { ok: false, message: "Erro ao consultar: " + (e && e.message ? e.message : String(e)) };',
     '  }',
     '})()'
@@ -230,7 +329,20 @@ function buildDsPollExpr(id) {
     '  for (var i = 0; i < wins.length; i++) {',
     '    try {',
     '      var jobs = wins[i].__FLUIG_DEBUG_DS__;',
-    '      if (jobs && jobs[id]) { return jobs[id]; }',
+    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id) && jobs[id]) {',
+    '        var job = jobs[id];',
+    '        if (job.status === "ok" || job.status === "error") {',
+    '          var copy = {};',
+    '          var keys = Object.keys(job);',
+    '          for (var k = 0; k < keys.length; k++) { copy[keys[k]] = job[keys[k]]; }',
+    '          delete jobs[id];',
+    '          if (Object.keys(jobs).length === 0) {',
+    '            try { delete wins[i].__FLUIG_DEBUG_DS__; } catch (e2) { wins[i].__FLUIG_DEBUG_DS__ = undefined; }',
+    '          }',
+    '          return copy;',
+    '        }',
+    '        return job;',
+    '      }',
     '    } catch (e) {}',
     '  }',
     '  return { status: "missing" };',
@@ -281,15 +393,52 @@ function buildDsCatalogExpr(id) {
     '  }',
     '  var jobs = dsWin.__FLUIG_DEBUG_DS__ || (dsWin.__FLUIG_DEBUG_DS__ = {});',
     '  jobs[id] = { status: "pending" };',
+    '  var settled = false;',
+    '  function clearJob() {',
+    '    try {',
+    '      if (jobs && Object.prototype.hasOwnProperty.call(jobs, id)) {',
+    '        delete jobs[id];',
+    '        if (Object.keys(jobs).length === 0) {',
+    '          try { delete dsWin.__FLUIG_DEBUG_DS__; } catch (e2) { dsWin.__FLUIG_DEBUG_DS__ = undefined; }',
+    '        }',
+    '      }',
+    '    } catch (e) {}',
+    '  }',
+    '  var safetyTimer = setTimeout(function () {',
+    '    if (settled) { return; }',
+    '    settled = true;',
+    '    clearJob();',
+    '  }, 12000);',
     '  try {',
     '    var sync = dsWin.DatasetFactory.getAvailableDatasets({',
-    '      success: function (list) { jobs[id] = { status: "ok", datasets: parseDatasets(list) }; },',
-    '      error: function () { jobs[id] = { status: "ok", datasets: [] }; }',
+    '      success: function (list) {',
+    '        if (settled) { return; }',
+    '        settled = true;',
+    '        try { clearTimeout(safetyTimer); } catch (e) {}',
+    '        if (!Object.prototype.hasOwnProperty.call(jobs, id)) { return; }',
+    '        jobs[id] = { status: "ok", datasets: parseDatasets(list) };',
+    '      },',
+    '      error: function () {',
+    '        if (settled) { return; }',
+    '        settled = true;',
+    '        try { clearTimeout(safetyTimer); } catch (e) {}',
+    '        if (!Object.prototype.hasOwnProperty.call(jobs, id)) { return; }',
+    '        jobs[id] = { status: "error", datasets: [] };',
+    '      }',
     '    });',
     '    var syncItems = parseDatasets(sync);',
-    '    if (syncItems.length) { jobs[id] = { status: "ok", datasets: syncItems }; }',
+    '    if (syncItems.length) {',
+    '      settled = true;',
+    '      try { clearTimeout(safetyTimer); } catch (e) {}',
+    '      if (Object.prototype.hasOwnProperty.call(jobs, id)) {',
+    '        jobs[id] = { status: "ok", datasets: syncItems };',
+    '      }',
+    '    }',
     '    return { ok: true, id: id };',
     '  } catch (e) {',
+    '    settled = true;',
+    '    try { clearTimeout(safetyTimer); } catch (e2) {}',
+    '    clearJob();',
     '    return { ok: false, message: e && e.message ? e.message : String(e) };',
     '  }',
     '})()'
@@ -347,13 +496,6 @@ function getUnifiedDatasetList() {
         add({ name: netInfo.dataset, desc: 'Capturado nas chamadas de rede desta sessão' }, 'NETWORK', true, false);
       }
     }
-  }
-
-  // 4. Dataset do formulário atual (se disponível no contexto)
-  if (typeof solicitacaoView !== 'undefined' && solicitacaoView && solicitacaoView.cardDataset) {
-    add({ name: solicitacaoView.cardDataset, desc: 'Dataset do formulário da solicitação atual' }, 'CURRENT_FORM', false, true);
-  } else if (typeof formMetaState !== 'undefined' && formMetaState && formMetaState.datasetName) {
-    add({ name: formMetaState.datasetName, desc: 'Dataset do formulário atual' }, 'CURRENT_FORM', false, true);
   }
 
   var list = [];
@@ -437,6 +579,15 @@ function datasetSuggestionTags(item) {
   return tags.join(' ');
 }
 
+function dsSyncClearBtn() {
+  var input = document.getElementById('ds-name');
+  var clearBtn = document.getElementById('btn-ds-clear');
+  if (!input || !clearBtn) { return; }
+  var hasVal = Boolean(input.value && input.value.trim());
+  clearBtn.hidden = !hasVal;
+  input.classList.toggle('has-clear', hasVal);
+}
+
 function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
   var input = document.getElementById(inputId);
   var box = document.getElementById(boxId);
@@ -455,6 +606,10 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
   }
 
   function syncClearBtn() {
+    if (inputId === 'ds-name') {
+      dsSyncClearBtn();
+      return;
+    }
     if (!clearBtn) { return; }
     var hasVal = Boolean(input.value && input.value.trim());
     clearBtn.hidden = !hasVal;
@@ -514,11 +669,13 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
   function pick(i) {
     if (i < 0 || i >= shown.length) { return; }
     input.value = shown[i].name;
+    dsHideConfirm();
     syncClearBtn();
     close();
   }
 
   input.addEventListener('input', function () {
+    dsHideConfirm();
     active = -1;
     refresh();
   });
@@ -575,6 +732,7 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
     clearBtn.addEventListener('click', function (e) {
       e.preventDefault();
       input.value = '';
+      dsHideConfirm();
       syncClearBtn();
       input.focus();
       refresh();
@@ -611,10 +769,14 @@ function attachDatasetAutocomplete(inputId, boxId, clearBtnId) {
 function dsLoadCatalog() {
   if (dsCatalogRequested) { return; }
   dsCatalogRequested = true;
-  var id = 'catalog-' + Date.now();
+  var id = 'catalog-' + Date.now() + '_' + (++dsCatalogToken);
   evalInPage(buildDsCatalogExpr(id))
     .then(function (started) {
-      if (!started || !started.ok) { return; }
+      if (!started || !started.ok) {
+        dsCatalogRequested = false;
+        cleanupDsJob(id);
+        return;
+      }
       var attempts = 0;
       function poll() {
         attempts++;
@@ -623,14 +785,27 @@ function dsLoadCatalog() {
             dsCatalogItems = job.datasets || [];
             return;
           }
+          if (job && job.status === 'error') {
+            dsCatalogRequested = false;
+            return;
+          }
           if (attempts < 40 && (!job || job.status === 'pending' || job.status === 'missing')) {
             setTimeout(poll, DS_POLL_MS);
+            return;
           }
-        }).catch(function () {});
+          dsCatalogRequested = false;
+          cleanupDsJob(id);
+        }).catch(function () {
+          dsCatalogRequested = false;
+          cleanupDsJob(id);
+        });
       }
       poll();
     })
-    .catch(function () {});
+    .catch(function () {
+      dsCatalogRequested = false;
+      cleanupDsJob(id);
+    });
 }
 
 function dsMaskRows(columns, rows) {
@@ -691,17 +866,30 @@ function dsRenderResult(job, spec) {
   box.innerHTML = html;
 }
 
-function dsRunQuery() {
+function dsRenderActivePayload() {
+  if (!dsLastRawPayload) { return; }
+  dsRenderResult(dsLastRawPayload.job, dsLastRawPayload.spec);
+}
+
+function dsRunQuery(opts) {
   var nameEl = document.getElementById('ds-name');
   var name = nameEl ? nameEl.value.replace(/^\s+|\s+$/g, '') : '';
   if (!name) {
+    dsHideConfirm();
     dsSetStatus('<span class="muted">Informe o nome do dataset.</span>');
     return;
   }
   if (/^dsSetCardValue$/i.test(name)) {
+    dsHideConfirm();
     dsSetStatus('<span class="err">Esta consulta fica desligada: dsSetCardValue grava no banco.</span>');
     return;
   }
+  if (isMutatingDatasetName(name) && !(opts && opts.confirmed)) {
+    dsShowConfirm(name);
+    dsSetStatus('');
+    return;
+  }
+  dsHideConfirm();
 
   // Guarda no histórico recente de consultas desta sessão
   var recIdx = dsRecentHistory.indexOf(name);
@@ -722,6 +910,7 @@ function dsRunQuery() {
   };
   var token = dsRunToken;
   var startedAt = Date.now();
+  dsLastRawPayload = null;
   dsLastPayload = null;
   var result = document.getElementById('ds-result');
   if (result) { result.innerHTML = ''; }
@@ -729,20 +918,30 @@ function dsRunQuery() {
 
   evalInPage(buildDsStartExpr(spec), { track: true })
     .then(function (started) {
-      if (token !== dsRunToken) { return; }
+      if (token !== dsRunToken) {
+        cleanupDsJob(spec.id);
+        return;
+      }
       if (!started || !started.ok) {
         dsSetStatus('<span class="err">' + esc((started && started.message) || 'Não foi possível consultar.') + '</span>');
         return;
       }
       var attempts = 0;
       function poll() {
-        if (token !== dsRunToken) { return; }
+        if (token !== dsRunToken) {
+          cleanupDsJob(spec.id);
+          return;
+        }
         attempts++;
         evalInPage(buildDsPollExpr(spec.id))
           .then(function (job) {
-            if (token !== dsRunToken) { return; }
+            if (token !== dsRunToken) {
+              cleanupDsJob(spec.id);
+              return;
+            }
             if (!job || job.status === 'pending' || job.status === 'missing') {
               if (attempts >= DS_POLL_MAX) {
+                cleanupDsJob(spec.id);
                 dsSetStatus('<span class="err">A consulta passou de 45s sem resposta.</span>');
                 return;
               }
@@ -761,9 +960,11 @@ function dsRunQuery() {
             note += ' em ' + ms + ' ms';
             if (shown === limit) { note += '. O limite é ' + limit + '; pode haver mais.'; }
             dsSetStatus('<span class="ok">' + esc(note) + '</span>');
-            dsRenderResult(job, spec);
+            dsLastRawPayload = { job: job, spec: spec };
+            dsRenderActivePayload();
           })
           .catch(function (err) {
+            cleanupDsJob(spec.id);
             if (token !== dsRunToken) { return; }
             dsSetStatus('<span class="err">Erro ao ler o retorno: ' + esc(formatErr(err)) + '</span>');
           });
@@ -771,6 +972,7 @@ function dsRunQuery() {
       poll();
     })
     .catch(function (err) {
+      cleanupDsJob(spec.id);
       if (token !== dsRunToken) { return; }
       dsSetStatus('<span class="err">Erro ao consultar: ' + esc(formatErr(err)) + '</span>');
     });
@@ -792,6 +994,8 @@ function dsFillFromNetwork() {
   var fieldsEl = document.getElementById('ds-fields');
   var orderEl = document.getElementById('ds-order');
   if (nameEl) { nameEl.value = info.dataset; }
+  dsHideConfirm();
+  dsSyncClearBtn();
   if (fieldsEl) { fieldsEl.value = (info.fields || []).join(', '); }
   if (orderEl) { orderEl.value = (info.order || []).join(', '); }
   var box = document.getElementById('ds-constraints');
@@ -833,12 +1037,19 @@ function dsCopyResult(btn) {
   }
 
   var runBtn = document.getElementById('btn-ds-run');
-  if (runBtn) { runBtn.addEventListener('click', dsRunQuery); }
+  if (runBtn) { runBtn.addEventListener('click', function () { dsRunQuery(); }); }
 
   var nameEl = document.getElementById('ds-name');
   if (nameEl) {
     nameEl.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { dsRunQuery(); }
+    });
+  }
+
+  var maskOpt = document.getElementById('ds-opt-mask');
+  if (maskOpt) {
+    maskOpt.addEventListener('change', function () {
+      dsRenderActivePayload();
     });
   }
 

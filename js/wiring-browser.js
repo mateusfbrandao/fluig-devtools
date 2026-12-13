@@ -48,6 +48,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
     var rawName = elCell.getAttribute('data-dg-raw');
     var cellType = elCell.getAttribute('data-dg-type');
     var cellDisabled = elCell.getAttribute('data-dg-disabled') === 'true';
+    var cellReadOnly = elCell.getAttribute('data-dg-readonly') === 'true';
 
     // Encontra o valor real indexado
     var foundVal = '';
@@ -57,6 +58,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
       if (br.name === rawName || (br.child === rowIdx && br.logical === colName)) {
         foundVal = br.value;
         foundZoom = br.zoom || null;
+        if (!cellReadOnly && br.readOnly) { cellReadOnly = true; }
         break;
       }
     }
@@ -67,6 +69,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
       value: foundVal,
       type: cellType,
       disabled: cellDisabled,
+      readOnly: cellReadOnly,
       zoom: foundZoom
     };
     renderFieldBrowser();
@@ -101,7 +104,15 @@ document.getElementById('field-browser-body').addEventListener('click', function
           selected.zoom.stored = String(readBackVal);
         }
         selected.value = readBackVal;
-        recordSet(selected.rawName, oldVal, readBackVal, { name: selected.rawName, type: selected.type, disabled: selected.disabled });
+        recordSet(selected.rawName, oldVal, readBackVal, {
+          name: selected.rawName,
+          type: (res.type != null && res.type !== '') ? res.type : (selected.type || ''),
+          disabled: res.disabled != null ? !!res.disabled : !!selected.disabled,
+          readOnly: res.readOnly != null ? !!res.readOnly : !!selected.readOnly,
+          child: selected.rowIdx || null,
+          table: tName || '',
+          zoom: !!selected.zoom
+        });
         // Atualiza o valor no index em memoria
         for (var bi = 0; bi < browserRows.length; bi++) {
           if (browserRows[bi].name === selected.rawName || (browserRows[bi].child === selected.rowIdx && browserRows[bi].logical === selected.colName)) {
@@ -161,19 +172,5 @@ document.getElementById('field-browser-body').addEventListener('click', function
   var elRead = e.target.closest('[data-browse-read]');
   if (elRead && !e.target.closest('button, a, input, textarea, select')) {
     readFromBrowser(elRead.getAttribute('data-browse-read'));
-    return;
-  }
-
-  // Acao de setar campo (fora do grid)
-  var elSet = e.target.closest('[data-browse-set]');
-  if (elSet) {
-    setFromBrowser(elSet.getAttribute('data-browse-set'), elSet.getAttribute('data-val'));
-    return;
-  }
-
-  // Acao de copiar nome do campo ou valor
-  var elCopy = e.target.closest('[data-browse-copy]');
-  if (elCopy) {
-    copyWithFeedback(elCopy.getAttribute('data-browse-copy'), elCopy);
   }
 });
