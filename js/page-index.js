@@ -12,6 +12,7 @@
 //            ocorrencias e quantas linhas ___N existem.
 //   rows   — um item por ocorrencia ___N (name cru). Usada so quando o usuario
 //            digita "___" para mirar uma linha especifica de tabela pai-filho.
+//            Campo zoom traz `zoom` (valor, texto e dataset) sem consultar o dataset.
 //
 // O valor vem TRUNCADO em VALUE_MAX: no dropdown ele e um preview de uma linha,
 // e isso evita arrastar textarea inteira na serializacao do eval.
@@ -78,7 +79,7 @@ function buildFieldIndexExpr() {
     '      var lg = logical(raw);',
     '      if (!lg) { continue; }',
     '',
-    '      var ntype = String(node.type || node.tagName || "").toLowerCase();',
+    '      var ntype = controlType(node);',
     '      if (ntype === "button" || ntype === "submit" || ntype === "reset" || ntype === "image") { continue; }',
     '      if (isWorkflowPage && i === 0) {',
     '        var inWidget = false;',
@@ -97,6 +98,8 @@ function buildFieldIndexExpr() {
     '        if (t) { table = t.getAttribute("tablename") || t.id || null; }',
     '      } catch (e) {}',
     '      var val = preview(readValue(node, jq));',
+    '      var zoomInfo = null;',
+    '      try { zoomInfo = readZoom(node, jq); } catch (e) { zoomInfo = null; }',
     '',
     '      var g = groups[lg];',
     '      if (!g) {',
@@ -112,9 +115,16 @@ function buildFieldIndexExpr() {
     '      // primeiro valor NAO vazio para o preview nao mentir "(vazio)".',
     '      if (!g.value && val) { g.value = val; }',
     '',
-    '      if (child !== null && !rowSeen[raw]) {',
-    '        rowSeen[raw] = 1;',
-    '        rows.push({ name: raw, logical: lg, child: child, table: table, disabled: disabled, type: ntype, value: val });',
+    '      if (child !== null) {',
+    '        var existingRow = rowSeen[raw];',
+    '        if (!existingRow) {',
+    '          existingRow = { name: raw, logical: lg, child: child, table: table, disabled: disabled, type: ntype, value: val, zoom: zoomInfo };',
+    '          rowSeen[raw] = existingRow;',
+    '          rows.push(existingRow);',
+    '        } else if (!existingRow.zoom && zoomInfo) {',
+    '          existingRow.zoom = zoomInfo;',
+    '          if (!existingRow.value && zoomInfo.stored) { existingRow.value = preview(zoomInfo.stored); }',
+    '        }',
     '      }',
     '    }',
     '  }',

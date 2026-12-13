@@ -451,6 +451,12 @@
         margin-top: 4px;
         font-size: 11px;
       }
+      .zoom-read {
+        margin-top: 8px;
+      }
+      .zoom-read .k {
+        min-width: 108px;
+      }
 
       .confirm {
         padding: 14px;

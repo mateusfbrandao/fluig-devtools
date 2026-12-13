@@ -16,7 +16,7 @@ var browserFields = [];
 var browserRows = [];
 var browserExpandedTables = {};
 var browserTableModes = {}; // tableName -> 'grid' | 'columns'
-var browserSelectedCells = {}; // tableName -> { rowIdx, colName, rawName, value, type, disabled }
+var browserSelectedCells = {}; // tableName -> { rowIdx, colName, rawName, value, type, disabled, zoom }
 var browserRetryTimer = null;
 var browserFollowUpTimer = null;
 var browserRetryCount = 0;
@@ -204,6 +204,7 @@ function renderDataGripGrid(tbl, matchedRowsMap, shownRowKeys) {
     var selRowAttr = esc(tName + ':' + selected.rowIdx).replace(/"/g, '&quot;');
     html += '<div class="dg-inspector-head">' +
       '<span class="dg-inspector-title" style="display:inline-flex; align-items:center; gap:4px;">Linha ' + esc(selected.rowIdx) + ' · <code>' + esc(selected.rawName) + '</code>' +
+      (selected.zoom ? ' <span class="tag">zoom</span>' : '') +
       '<button type="button" class="btn-icon" data-copy="' + rawEsc + '" title="Copiar nome do campo">' + COPY_SVG + '</button></span>' +
       '<div class="dg-inspector-acts">' +
       '<button type="button" class="primary" data-dg-apply-dom="' + tNameEsc + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
@@ -213,6 +214,7 @@ function renderDataGripGrid(tbl, matchedRowsMap, shownRowKeys) {
       '<button type="button" data-revert-ta="dg-val-' + esc(tName) + '" title="Reverter para o valor original do formulário (Ctrl+Z)">Reverter</button>' +
       '</div></div>';
     html += '<textarea class="dg-inspector-textarea" id="dg-val-' + esc(tName) + '" placeholder="(vazio)">' + esc(selected.value || '') + '</textarea>';
+    html += renderZoomLines(selected.zoom);
     html += '<div class="dg-inspector-feedback" id="dg-status-' + esc(tName) + '"></div>';
   } else {
     html += '<div class="dg-inspector-empty">Clique em uma célula acima para visualizar ou editar o valor diretamente aqui.</div>';

@@ -51,21 +51,23 @@ document.getElementById('field-browser-body').addEventListener('click', function
 
     // Encontra o valor real indexado
     var foundVal = '';
+    var foundZoom = null;
     for (var bi = 0; bi < browserRows.length; bi++) {
       var br = browserRows[bi];
       if (br.name === rawName || (br.child === rowIdx && br.logical === colName)) {
         foundVal = br.value;
+        foundZoom = br.zoom || null;
         break;
       }
     }
-
     browserSelectedCells[tName] = {
       rowIdx: rowIdx,
       colName: colName,
       rawName: rawName,
       value: foundVal,
       type: cellType,
-      disabled: cellDisabled
+      disabled: cellDisabled,
+      zoom: foundZoom
     };
     renderFieldBrowser();
     var ta = document.getElementById('dg-val-' + tName);
@@ -91,12 +93,21 @@ document.getElementById('field-browser-body').addEventListener('click', function
           return;
         }
         var readBackVal = res.readBack != null ? res.readBack : newVal;
+        if (selected.zoom) {
+          if (selected.zoom.display === selected.zoom.stored) {
+            selected.zoom.display = String(readBackVal);
+          }
+          selected.zoom.stored = String(readBackVal);
+        }
         selected.value = readBackVal;
         recordSet(selected.rawName, selected.value, readBackVal, { name: selected.rawName, type: selected.type, disabled: selected.disabled });
         // Atualiza o valor no index em memoria
         for (var bi = 0; bi < browserRows.length; bi++) {
           if (browserRows[bi].name === selected.rawName || (browserRows[bi].child === selected.rowIdx && browserRows[bi].logical === selected.colName)) {
             browserRows[bi].value = readBackVal;
+            if (browserRows[bi].zoom && selected.zoom) {
+              browserRows[bi].zoom = selected.zoom;
+            }
             break;
           }
         }
@@ -124,9 +135,11 @@ document.getElementById('field-browser-body').addEventListener('click', function
         var matches = (findRes && findRes.matches) || [];
         if (matches.length > 0) {
           selected.value = matches[0].value;
+          selected.zoom = matches[0].zoom || null;
           for (var bi = 0; bi < browserRows.length; bi++) {
             if (browserRows[bi].name === selected.rawName || (browserRows[bi].child === selected.rowIdx && browserRows[bi].logical === selected.colName)) {
               browserRows[bi].value = matches[0].value;
+              browserRows[bi].zoom = matches[0].zoom || null;
               break;
             }
           }

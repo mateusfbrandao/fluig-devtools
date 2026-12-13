@@ -114,7 +114,32 @@ function matchTags(m) {
   if (m.disabled) { tags.push('<span class="tag warn">desabilitado (_)</span>'); }
   if (m.visible === false) { tags.push('<span class="tag">oculto / hidden</span>'); }
   if (m.child) { tags.push('<span class="tag">linha ' + esc(m.child) + '</span>'); }
+  if (m.zoom || m.type === 'zoom') { tags.push('<span class="tag">zoom</span>'); }
   if (m.type === 'span') { tags.push('<span class="tag">somente leitura</span>'); }
-  else if (m.type) { tags.push('<span class="tag">' + esc(m.type) + '</span>'); }
+  else if (m.type && m.type !== 'zoom') { tags.push('<span class="tag">' + esc(m.type) + '</span>'); }
   return tags.join(' ');
+}
+
+function renderZoomLines(zoom) {
+  if (!zoom) { return ''; }
+  var datasetHtml;
+  if (zoom.datasetMissing || !zoom.dataset) {
+    datasetHtml = '<span class="muted">O componente não expôs o dataset.</span>';
+  } else {
+    datasetHtml = renderCopyable(zoom.dataset);
+  }
+  var fields = zoom.resultFields;
+  var fieldsText = '';
+  if (Object.prototype.toString.call(fields) === '[object Array]') {
+    fieldsText = fields.join(', ');
+  } else if (fields) {
+    fieldsText = String(fields);
+  }
+  return '<div class="zoom-read">' +
+    '<div class="row"><span class="k">Valor gravado</span>' + renderValue(zoom.stored == null ? '' : zoom.stored) + '</div>' +
+    '<div class="row"><span class="k">Texto exibido</span>' + renderValue(zoom.display == null ? '' : zoom.display) + '</div>' +
+    '<div class="row"><span class="k">Dataset</span>' + datasetHtml + '</div>' +
+    '<div class="row"><span class="k">displayKey</span>' + renderValue(zoom.displayKey || '') + '</div>' +
+    '<div class="row"><span class="k">Campos</span>' + renderValue(fieldsText) + '</div>' +
+    '</div>';
 }

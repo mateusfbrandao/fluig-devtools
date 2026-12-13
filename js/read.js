@@ -61,6 +61,7 @@ function readField() {
           '<button type="button" data-revert-ta="match-val-' + cardId + '" title="Reverter para o valor original do formulário (Ctrl+Z)">Reverter</button>' +
           '</div></div>' +
           '<textarea class="match-textarea" id="match-val-' + cardId + '" placeholder="(vazio)">' + esc(m.value || '') + '</textarea>' +
+          renderZoomLines(m.zoom) +
           '<div class="match-feedback" id="match-status-' + cardId + '"></div>' +
           '</div>';
       });
