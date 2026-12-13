@@ -47,12 +47,27 @@ function isTransientContextError(err) {
   return /no execution context|Execution context was destroyed|Inspected target navigated|Cannot find context|uniqueContextId not found/i.test(raw);
 }
 
+function hasDevtoolsContext() {
+  return typeof chrome !== 'undefined' && !!chrome.devtools &&
+    !!chrome.devtools.inspectedWindow &&
+    typeof chrome.devtools.inspectedWindow.eval === 'function';
+}
+
+function getPageContextError() {
+  if (!hasDevtoolsContext()) {
+    return 'Indisponível fora do Chrome DevTools (F12). Abra o painel sobre uma página Fluig.';
+  }
+  if (typeof isFluigPage === 'function' && !isFluigPage()) {
+    return 'Página atual não é Fluig (WCMAPI e FLUIGC ausentes).';
+  }
+  return '';
+}
+
 // track: true só nas avaliações que disparam DatasetFactory (documentId e
 // Consultar Dataset). Varredura de DOM e a assinatura da página não geram XHR;
 // se entrassem na janela, o monitor esconderia as chamadas reais do Fluig.
 function evalInPage(expression, options) {
-  if (typeof chrome === 'undefined' || !chrome.devtools || !chrome.devtools.inspectedWindow ||
-      typeof chrome.devtools.inspectedWindow.eval !== 'function') {
+  if (!hasDevtoolsContext()) {
     return Promise.reject(new Error('Contexto fora do Chrome DevTools.'));
   }
   var track = !!(options && options.track);

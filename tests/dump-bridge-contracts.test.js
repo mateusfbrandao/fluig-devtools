@@ -443,7 +443,7 @@ describe('Contratos das expressoes injetadas', () => {
     assert.equal(findRes.matches[0].table, 'tb_itens_id');
   });
 
-  it('buildFormEventsStartExpr compila e respeita skipCatalog e fallback de scripts', async () => {
+  it('buildFormEventsStartExpr compila, respeita skipCatalog e lê catálogo SOAP', async () => {
     const extCtx = createExtensionContext(['js/form-events.js']);
 
     const skipExpr = extCtx.buildFormEventsStartExpr('job-skip', { skipCatalog: true });
@@ -460,43 +460,21 @@ describe('Contratos das expressoes injetadas', () => {
     assert.equal(pageSkip.__FLUIG_DEBUG_DS__['job-skip'].status, 'ok');
     assert.equal(pageSkip.__FLUIG_DEBUG_DS__['job-skip'].skippedCatalog, true);
     assert.equal(pageSkip.__FLUIG_DEBUG_DS__['job-skip'].catalog, null);
+    assert.equal(pageSkip.__FLUIG_DEBUG_DS__['job-skip'].scripts, undefined);
 
-    // Caso sem catalogo: var inputFields nao conta; function validateForm conta
+    // Caso sem catalogo (sem formId/companyId)
     const fullExpr = extCtx.buildFormEventsStartExpr('job-full', { skipCatalog: false });
     assert.doesNotThrow(() => new vm.Script(fullExpr));
 
-    const fakeScriptVar = createElementStub('script');
-    fakeScriptVar.textContent = 'var inputFields = document.getElementsByTagName("input");';
-    const fakeScriptFn = createElementStub('script');
-    fakeScriptFn.textContent = 'function validateForm(form) { return true; }';
-    const fakePortalScript = createElementStub('script');
-    fakePortalScript.textContent = 'function displayFields(form) {}';
-
-    const childFormFrame = {
-      location: { pathname: '/webdesk/form.html' },
-      document: {
-        querySelectorAll(sel) {
-          if (sel === 'script') { return [fakeScriptVar, fakeScriptFn]; }
-          return [];
-        }
-      }
-    };
-    const pageFull = createPageContext({
-      // Em pageworkflowview, scripts do topo fora de widget sao ignorados; apenas os do iframe entram
-      querySelectorAll(sel) {
-        if (sel === 'script') { return [fakePortalScript]; }
-        return [];
-      },
-      frames: [childFormFrame]
-    });
+    const pageFull = createPageContext();
     const startedFull = vm.runInContext(fullExpr, pageFull);
     assert.equal(startedFull.ok, true);
 
     await new Promise((resolve) => setTimeout(resolve, 10));
     const job = pageFull.__FLUIG_DEBUG_DS__['job-full'];
     assert.equal(job.status, 'ok');
-    assert.equal(job.scripts.length, 1);
-    assert.deepEqual(Array.from(job.scripts[0].defines), ['validateForm']);
+    assert.equal(job.catalog, null);
+    assert.equal(job.scripts, undefined);
 
     // Caso com catalogo SOAP via fetch
     const soapExpr = extCtx.buildFormEventsStartExpr('job-soap', { skipCatalog: false });
@@ -527,7 +505,7 @@ describe('Contratos das expressoes injetadas', () => {
     const soapJob = pageSoap.__FLUIG_DEBUG_DS__['job-soap'];
     assert.equal(soapJob.status, 'ok');
     assert.deepEqual(Array.from(soapJob.catalog), ['displayFields']);
-    assert.deepEqual(Array.from(soapJob.scripts), []);
+    assert.equal(soapJob.scripts, undefined);
   });
 
   it('PAGE_SIG_EXPR compila, detecta Fluig em janela/iframe, tolera ciclos e altera sig', () => {

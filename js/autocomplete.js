@@ -119,12 +119,20 @@ function suggestionTags(s) {
 // Liga um dropdown de sugestoes a um input. Uma instancia por input, com estado
 // proprio (a lista visivel e o item ativo).
 //
-// A lista NAO abre so por foco: abre ao digitar (o pedido da feature) ou com a
-// seta para baixo, que serve de "me mostra tudo". Assim o painel nao abre com um
-// dropdown gigante na cara ao carregar.
-function attachAutocomplete(inputId, boxId, onPick) {
+// Por padrao abre ao digitar (`openOnInput: true`), mas aceita `opts` com
+// `{ openOnInput: false, toggleBtnId: '...' }` para abrir apenas sob demanda
+// (seta para baixo ou clique no botao acoplado ao campo).
+function attachAutocomplete(inputId, boxId, onPick, opts) {
   var input = document.getElementById(inputId);
   var box = document.getElementById(boxId);
+  if (!input || !box) { return; }
+  var cfg = (opts && typeof opts === 'object') ? opts : {};
+  var openOnInput = cfg.openOnInput !== false;
+  var toggleBtn = cfg.toggleBtnId ? document.getElementById(cfg.toggleBtnId) : null;
+  var popover = document.getElementById(boxId + '-popover') || (box.closest ? box.closest('.ac-popover') : null);
+  var wrap = (input.closest ? input.closest('.ac-wrap') : null) || (box.closest ? box.closest('.ac-wrap') : null);
+  var footEl = document.getElementById(boxId + '-foot') || (popover && popover.querySelector ? popover.querySelector('.ac-foot') : null);
+  var emptyEl = document.getElementById(boxId + '-empty') || (popover && popover.querySelector ? popover.querySelector('.ac-empty') : null);
   var shown = [];
   var hidden = 0;
   var active = -1;
@@ -134,9 +142,27 @@ function attachAutocomplete(inputId, boxId, onPick) {
     open = false;
     active = -1;
     box.style.display = 'none';
+    box.hidden = true;
     box.innerHTML = '';
+    if (emptyEl) {
+      emptyEl.hidden = true;
+      emptyEl.textContent = '';
+    }
+    if (footEl) {
+      footEl.hidden = true;
+      footEl.innerHTML = '';
+    }
+    if (popover) {
+      popover.hidden = true;
+    }
+    if (wrap && wrap.classList) {
+      wrap.classList.remove('is-open');
+    }
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-activedescendant');
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', 'false');
+    }
   }
 
   function foot() {
@@ -154,7 +180,17 @@ function attachAutocomplete(inputId, boxId, onPick) {
 
   function draw() {
     if (!shown.length) {
-      box.innerHTML = '<div class="ac-empty muted">nenhum campo casa com isso</div>';
+      box.innerHTML = '';
+      box.hidden = true;
+      box.style.display = 'none';
+      if (footEl) {
+        footEl.hidden = true;
+        footEl.innerHTML = '';
+      }
+      if (emptyEl) {
+        emptyEl.textContent = 'nenhum campo casa com isso';
+        emptyEl.hidden = false;
+      }
     } else {
       var html = '';
       var boxIdEsc = esc(boxId);
@@ -165,12 +201,29 @@ function attachAutocomplete(inputId, boxId, onPick) {
           '<div class="ac-val">' + renderValue(s.item.value) + '</div>' +
           '</div>';
       });
-      html += '<div class="ac-foot muted">' + foot() + '</div>';
       box.innerHTML = html;
+      box.hidden = false;
+      box.style.display = 'block';
+      if (emptyEl) {
+        emptyEl.hidden = true;
+        emptyEl.textContent = '';
+      }
+      if (footEl) {
+        footEl.innerHTML = foot();
+        footEl.hidden = false;
+      }
     }
-    box.style.display = 'block';
+    if (popover) {
+      popover.hidden = false;
+    }
+    if (wrap && wrap.classList) {
+      wrap.classList.add('is-open');
+    }
     open = true;
     input.setAttribute('aria-expanded', 'true');
+    if (toggleBtn) {
+      toggleBtn.setAttribute('aria-expanded', 'true');
+    }
     paintActive();
   }
 
@@ -196,11 +249,11 @@ function attachAutocomplete(inputId, boxId, onPick) {
     }
   }
 
-  function refresh() {
+  function refresh(forceOpen) {
     ensureFieldIndex().then(function (index) {
       // A varredura e assincrona: se o usuario saiu do input nesse meio-tempo,
-      // nao abrimos a lista por cima de outra coisa.
-      if (document.activeElement !== input) { return; }
+      // nao abrimos a lista por cima de outra coisa (salvo abertura via botao).
+      if (!forceOpen && document.activeElement !== input) { return; }
       // Indice vazio = varredura falhou ou pagina sem campos. Melhor nao abrir
       // nada do que abrir um "nenhum campo casa com isso" enganoso.
       if (!(index.fields || []).length && !(index.rows || []).length) {
@@ -232,8 +285,28 @@ function attachAutocomplete(inputId, boxId, onPick) {
 
   input.addEventListener('input', function () {
     active = -1;
-    refresh();
+    if (openOnInput || open) {
+      refresh();
+    }
   });
+
+  if (toggleBtn) {
+    if (input.classList) { input.classList.add('has-ac-toggle'); }
+    toggleBtn.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+    });
+    toggleBtn.addEventListener('click', function () {
+      if (open) {
+        close();
+        return;
+      }
+      active = -1;
+      if (document.activeElement !== input && typeof input.focus === 'function') {
+        input.focus();
+      }
+      refresh(true);
+    });
+  }
 
   input.addEventListener('keydown', function (e) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -294,6 +367,13 @@ function attachAutocomplete(inputId, boxId, onPick) {
     active = i;
     paintActive();
   });
+
+  if (popover) {
+    popover.addEventListener('mousedown', function (e) {
+      var el = e.target && e.target.closest ? e.target.closest('.ac-item') : null;
+      if (!el) { e.preventDefault(); }
+    });
+  }
 
   input.addEventListener('blur', close);
 }

@@ -103,7 +103,16 @@ describe('F14: readFromBrowser preserva filtro e pick() do autocomplete dispara 
     readInput.dispatchEvent({ type: 'input' });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    // Seta para baixo destaca o primeiro item e Enter escolhe + le imediatamente
+    // F5: digitar nao abre #read-field-ac; 1a ArrowDown abre sob demanda, 2a destaca o item
+    assert.notEqual(acBox.style.display, 'block');
+    readInput.dispatchEvent({
+      type: 'keydown',
+      key: 'ArrowDown',
+      preventDefault() {}
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(acBox.style.display, 'block');
+
     readInput.dispatchEvent({
       type: 'keydown',
       key: 'ArrowDown',
@@ -123,9 +132,9 @@ describe('F14: readFromBrowser preserva filtro e pick() do autocomplete dispara 
     assert.equal(readInput.value, 'nome_solicitante');
     assert.deepEqual(pickedCalls, ['nome_solicitante']);
 
-    // Tambem funciona ao clicar com mousedown em .ac-item
+    // Tambem funciona ao clicar com mousedown em .ac-item apos abrir sob demanda
     readInput.value = 'nome';
-    readInput.dispatchEvent({ type: 'input' });
+    readInput.dispatchEvent({ type: 'keydown', key: 'ArrowDown', preventDefault() {} });
     await new Promise((resolve) => setTimeout(resolve, 0));
     acBox.dispatchEvent({
       type: 'mousedown',

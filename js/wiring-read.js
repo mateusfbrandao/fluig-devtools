@@ -10,6 +10,9 @@
 // Enter (escolher a sugestao) sem que o Ler/Setar rode junto.
 attachAutocomplete('read-field', 'read-field-ac', function (label) {
   readField(label);
+}, {
+  openOnInput: false,
+  toggleBtnId: 'btn-read-ac-toggle'
 });
 
 var tabBtnProcesso = document.getElementById('tab-btn-processo');
@@ -35,8 +38,26 @@ document.getElementById('read-field').addEventListener('keydown', function (e) {
   if (e.key === 'Enter' && !e.defaultPrevented) { readField(); }
 });
 
-// Delegacao em read-output para aplicar o valor no DOM nos cards de busca
-document.getElementById('read-output').addEventListener('click', function (e) {
+// Delegacao em read-output para aplicar o valor no DOM e sincronizar badge dirty
+var readOutputEl = document.getElementById('read-output');
+if (readOutputEl) {
+  readOutputEl.addEventListener('input', function (e) {
+    var target = e.target;
+    if (!target || !target.classList || !target.classList.contains('match-textarea')) { return; }
+    if (typeof syncMatchDirtyFromTextarea === 'function') {
+      syncMatchDirtyFromTextarea(target);
+    }
+    var cardId = target.getAttribute ? (target.getAttribute('data-card-id') || '') : '';
+    if (!cardId && target.id && target.id.indexOf('match-val-') === 0) {
+      cardId = target.id.slice('match-val-'.length);
+    }
+    var statusEl = cardId ? document.getElementById('match-status-' + cardId) : null;
+    if (statusEl && statusEl.innerHTML && statusEl.innerHTML.indexOf('Valor aplicado no DOM') >= 0) {
+      statusEl.innerHTML = '';
+    }
+  });
+}
+readOutputEl.addEventListener('click', function (e) {
   if (!e.target.closest) { return; }
 
   // Setar DOM no card de busca
@@ -90,8 +111,20 @@ document.getElementById('read-output').addEventListener('click', function (e) {
             }
           }
         }
+        var isZoomCard = !!(meta.zoom || meta.type === 'zoom' || (ta && ta.getAttribute && ta.getAttribute('data-is-zoom') === 'true'));
+        meta.zoom = isZoomCard;
         recordSet(rawName, oldVal, readBackVal, meta);
-        if (statusEl) { statusEl.innerHTML = '<span class="ok">✓ Valor aplicado no DOM (' + esc(res.setCount) + ' elemento(s))!</span>'; }
+        if (ta) {
+          if (typeof syncMatchAppliedValue === 'function') {
+            syncMatchAppliedValue(ta, readBackVal);
+          } else {
+            ta.value = String(readBackVal);
+          }
+        }
+        var okMsg = isZoomCard
+          ? '✓ Valor aplicado no DOM (' + esc(res.setCount) + ' elemento(s)) — alterado apenas no elemento DOM visível, sem disparar eventos/campos ocultos de dataset do componente Zoom.'
+          : '✓ Valor aplicado no DOM (' + esc(res.setCount) + ' elemento(s))!';
+        if (statusEl) { statusEl.innerHTML = '<span class="ok">' + okMsg + '</span>'; }
       })
       .catch(function (err) {
         if (statusEl) { statusEl.innerHTML = '<span class="err">Erro: ' + esc(formatErr(err)) + '</span>'; }

@@ -1196,6 +1196,14 @@ function scheduleSolicitacaoRetry() {
 function loadSolicitacao(isRetry) {
   var status = document.getElementById('solicitacao-status');
   if (!status) { return; }
+  var ctxErr = typeof getPageContextError === 'function' ? getPageContextError() : '';
+  if (ctxErr) {
+    cancelSolicitacaoRetry();
+    status.textContent = '';
+    var out = document.getElementById('solicitacao-output');
+    if (out) { out.innerHTML = '<div class="ctx-strip ctx-strip-empty"><span>' + esc(ctxErr) + '</span></div>'; }
+    return;
+  }
   if (isRetry !== true) {
     cancelSolicitacaoRetry();
     solicitacaoRetryCount = 0;

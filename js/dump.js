@@ -390,9 +390,14 @@ function dumpSetBusy(busy) {
 }
 
 function dumpFields() {
+  var status = document.getElementById('dump-status');
+  var ctxErr = typeof getPageContextError === 'function' ? getPageContextError() : '';
+  if (ctxErr) {
+    if (status) { status.innerHTML = '<span class="muted">' + esc(ctxErr) + '</span>'; }
+    return;
+  }
   var dumpBtn = document.getElementById('btn-dump');
   if (dumpBtn && dumpBtn.disabled) { return; }
-  var status = document.getElementById('dump-status');
   var opts = readDumpOptions();
   status.textContent = 'Coletando…';
   document.getElementById('dump-json').value = '';

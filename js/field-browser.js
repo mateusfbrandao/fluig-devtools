@@ -103,9 +103,16 @@ function cancelFieldBrowserRetry() {
 }
 
 function loadFieldBrowser(isRetry) {
-  if (typeof loadFormMeta === 'function') { loadFormMeta(); }
   var body = document.getElementById('field-browser-body');
   if (!body) { return; }
+  var ctxErr = typeof getPageContextError === 'function' ? getPageContextError() : '';
+  if (ctxErr) {
+    cancelFieldBrowserRetry();
+    browserLoadPending = false;
+    body.innerHTML = '<span class="muted">' + esc(ctxErr) + '</span>';
+    return;
+  }
+  if (typeof loadFormMeta === 'function') { loadFormMeta(); }
   if (isRetry !== true) {
     cancelFieldBrowserRetry();
     browserRetryCount = 0;
@@ -233,11 +240,12 @@ function renderDgInspectorHtml(tName, selected) {
     '<span class="dg-inspector-title">Linha ' + esc(selected.rowIdx) + ' · <code>' + esc(selected.rawName) + '</code>' +
     (selected.zoom ? ' <span class="tag">zoom</span>' : '') +
     '<span class="tag warn dg-dirty-badge" id="dg-dirty-' + tNameEsc + '"' + (isDirty ? '' : ' hidden') + '>não aplicado</span>' +
-    '<button type="button" class="btn-icon" data-copy="' + rawEsc + '" title="Copiar nome do campo" aria-label="Copiar nome do campo ' + rawEsc + '">' + COPY_SVG + '</button></span>' +
+    '<button type="button" class="btn-icon" data-copy="' + rawEsc + '" title="Copiar nome do campo" aria-label="Copiar nome do campo ' + rawEsc + '">' + COPY_SVG + '</button>' +
+    focusBtn + '</span>' +
     '<div class="dg-inspector-acts">' +
     '<button type="button" class="btn-warn" data-dg-apply-dom="' + tNameEsc + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
-    '<button type="button" data-dg-reload-cell="' + tNameEsc + '" title="Reler valor atual do campo">Ler</button>' +
-    focusBtn +
+    '<button type="button" data-dg-reload-cell="' + tNameEsc + '" title="Reler valor atual do campo">Reler</button>' +
+    '<button type="button" data-dg-copy-val="' + tNameEsc + '" title="Copiar conteúdo da célula">Copiar</button>' +
     '<button type="button" data-revert-ta="dg-val-' + tNameEsc + '" title="Reverter para o valor original do formulário (Ctrl+Z)">Reverter</button>' +
     '</div></div>';
   html += '<textarea class="dg-inspector-textarea" id="dg-val-' + tNameEsc + '" data-dg-table="' + tNameEsc + '" aria-label="Valor de ' + rawEsc + '" placeholder="(vazio)">' + esc(taVal) + '</textarea>';

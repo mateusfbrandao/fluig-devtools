@@ -58,6 +58,9 @@ document.addEventListener('click', function (e) {
       if (targetTa.classList && targetTa.classList.contains('dg-inspector-textarea') &&
           typeof syncDgDirtyFromTextarea === 'function') {
         syncDgDirtyFromTextarea(targetTa);
+      } else if (targetTa.classList && targetTa.classList.contains('match-textarea') &&
+          typeof syncMatchDirtyFromTextarea === 'function') {
+        syncMatchDirtyFromTextarea(targetTa);
       }
       flashCopied(revertBtn);
     }
@@ -124,9 +127,12 @@ document.addEventListener('keydown', function (e) {
   // Redo: Ctrl+Shift+Z ou Ctrl+Y
   if ((key === 'z' && e.shiftKey) || key === 'y') {
     e.preventDefault();
-    if (performRedo(target) && target.classList && target.classList.contains('dg-inspector-textarea') &&
-        typeof syncDgDirtyFromTextarea === 'function') {
-      syncDgDirtyFromTextarea(target);
+    if (performRedo(target) && target.classList) {
+      if (target.classList.contains('dg-inspector-textarea') && typeof syncDgDirtyFromTextarea === 'function') {
+        syncDgDirtyFromTextarea(target);
+      } else if (target.classList.contains('match-textarea') && typeof syncMatchDirtyFromTextarea === 'function') {
+        syncMatchDirtyFromTextarea(target);
+      }
     }
     return;
   }
@@ -134,9 +140,12 @@ document.addEventListener('keydown', function (e) {
   // Undo: Ctrl+Z (sem shift)
   if (key === 'z' && !e.shiftKey) {
     e.preventDefault();
-    if (performUndo(target) && target.classList && target.classList.contains('dg-inspector-textarea') &&
-        typeof syncDgDirtyFromTextarea === 'function') {
-      syncDgDirtyFromTextarea(target);
+    if (performUndo(target) && target.classList) {
+      if (target.classList.contains('dg-inspector-textarea') && typeof syncDgDirtyFromTextarea === 'function') {
+        syncDgDirtyFromTextarea(target);
+      } else if (target.classList.contains('match-textarea') && typeof syncMatchDirtyFromTextarea === 'function') {
+        syncMatchDirtyFromTextarea(target);
+      }
     }
     return;
   }
@@ -241,9 +250,84 @@ function readPageSignature() {
   }, function () { return null; });
 }
 
+var PAGE_INTERACTIVE_CONTROL_IDS = [
+  'btn-reload-solicitacao',
+  'read-field',
+  'btn-read-ac-toggle',
+  'btn-read',
+  'btn-browser-reload',
+  'widget-filter',
+  'widget-opt-custom',
+  'btn-widget-reload',
+  'ds-name',
+  'btn-ds-clear',
+  'btn-ds-run',
+  'ds-fields',
+  'ds-order',
+  'ds-limit',
+  'btn-ds-add',
+  'btn-ds-from-net',
+  'ds-opt-mask',
+  'btn-net-reload',
+  'btn-dump',
+  'dump-opt-mask',
+  'dump-opt-fields',
+  'dump-opt-context',
+  'dump-opt-logs',
+  'dump-opt-datasets',
+  'dump-opt-rest',
+  'dump-opt-compact'
+];
+
+var PAGE_INTERACTIVE_SUBOPT_IDS = [
+  'dump-opt-responses',
+  'dump-opt-noise'
+];
+
+function setControlDisabledState(el, shouldDisable) {
+  if (!el) { return; }
+  if (shouldDisable) {
+    el.disabled = true;
+    if (typeof el.setAttribute === 'function') { el.setAttribute('aria-disabled', 'true'); }
+  } else {
+    if (el.getAttribute && el.getAttribute('aria-busy') === 'true') { return; }
+    el.disabled = false;
+    if (typeof el.removeAttribute === 'function') { el.removeAttribute('aria-disabled'); }
+  }
+}
+
+function syncPageInteractiveState(enabled) {
+  var active = !!enabled && (typeof hasDevtoolsContext !== 'function' || hasDevtoolsContext());
+  for (var i = 0; i < PAGE_INTERACTIVE_CONTROL_IDS.length; i++) {
+    setControlDisabledState(document.getElementById(PAGE_INTERACTIVE_CONTROL_IDS[i]), !active);
+  }
+  var dsConstraintsBox = document.getElementById('ds-constraints');
+  if (dsConstraintsBox && dsConstraintsBox.querySelectorAll) {
+    var cControls = dsConstraintsBox.querySelectorAll('input, select, button');
+    for (var c = 0; c < cControls.length; c++) {
+      setControlDisabledState(cControls[c], !active);
+    }
+  }
+  for (var j = 0; j < PAGE_INTERACTIVE_SUBOPT_IDS.length; j++) {
+    var subEl = document.getElementById(PAGE_INTERACTIVE_SUBOPT_IDS[j]);
+    if (subEl) {
+      if (!active) {
+        if (typeof subEl.setAttribute === 'function') { subEl.setAttribute('aria-disabled', 'true'); }
+      } else {
+        if (typeof subEl.removeAttribute === 'function') { subEl.removeAttribute('aria-disabled'); }
+      }
+    }
+  }
+  if (active) {
+    syncDumpOptions();
+    if (typeof dsSyncCopyBtn === 'function') { dsSyncCopyBtn(); }
+    if (typeof syncDumpCopyBtn === 'function') { syncDumpCopyBtn(); }
+  }
+}
+
 function showNonFluigState(options) {
   var outsideDevTools = !!(options && options.outsideDevTools) ||
-    typeof chrome === 'undefined' || !chrome.devtools;
+    (typeof hasDevtoolsContext === 'function' ? !hasDevtoolsContext() : (typeof chrome === 'undefined' || !chrome.devtools));
   if (typeof cancelSolicitacaoRetry === 'function') { cancelSolicitacaoRetry(); }
   if (typeof cancelFieldBrowserRetry === 'function') { cancelFieldBrowserRetry(); }
   clearTextareaDebounceTimers();
@@ -251,6 +335,7 @@ function showNonFluigState(options) {
   if (typeof clearBrowserCellDrafts === 'function') { clearBrowserCellDrafts(); }
   if (typeof dsSetRunBusy === 'function') { dsSetRunBusy(false); }
   if (typeof readSetBusy === 'function') { readSetBusy(false); }
+  syncPageInteractiveState(false);
   invalidateFieldIndex();
   if (typeof browserFields !== 'undefined') { browserFields = []; }
   if (typeof browserRows !== 'undefined') { browserRows = []; }
@@ -402,6 +487,7 @@ function notePageSignature(info) {
   if (prevFluig !== true) {
     pageWatchReady = true;
     pageWatchSig = info.sig;
+    syncPageInteractiveState(true);
     if (typeof onFluigStateChange === 'function') { onFluigStateChange(true); }
     refreshInspectedPage();
     return;
@@ -452,8 +538,10 @@ function schedulePageWatch() {
 }
 
 var navPageTimer = null;
-var hasDevtoolsContext = typeof chrome !== 'undefined' && !!chrome.devtools;
-if (hasDevtoolsContext && chrome.devtools.network && chrome.devtools.network.onNavigated &&
+var devtoolsContextReady = typeof hasDevtoolsContext === 'function'
+  ? hasDevtoolsContext()
+  : (typeof chrome !== 'undefined' && !!chrome.devtools);
+if (devtoolsContextReady && chrome.devtools.network && chrome.devtools.network.onNavigated &&
     typeof chrome.devtools.network.onNavigated.addListener === 'function') {
   chrome.devtools.network.onNavigated.addListener(function () {
     pageWatchReady = false;
@@ -507,7 +595,7 @@ if (hasDevtoolsContext && chrome.devtools.network && chrome.devtools.network.onN
   });
 }
 
-if (hasDevtoolsContext && chrome.devtools.inspectedWindow) {
+if (devtoolsContextReady && chrome.devtools.inspectedWindow) {
   setInterval(function () {
     if (!panelVisible || navPageTimer) { return; }
     readPageSignature().then(function (info) {
@@ -528,12 +616,50 @@ var btnNetReload = document.getElementById('btn-net-reload');
 if (btnNetReload) { btnNetReload.addEventListener('click', loadNetworkMonitorFromHar); }
 
 var btnNetClear = document.getElementById('btn-net-clear');
-if (btnNetClear) { btnNetClear.addEventListener('click', clearNetworkMonitor); }
+if (btnNetClear) {
+  btnNetClear.addEventListener('click', typeof confirmClearNetworkMonitor === 'function' ? confirmClearNetworkMonitor : clearNetworkMonitor);
+}
+
+function copyNetInspectorWithBusy(btn, item, buildText) {
+  if (!btn || !item || btn.disabled) { return; }
+  var fb = document.getElementById('net-inspector-feedback');
+  if (fb) { fb.innerHTML = ''; }
+  if (item.responseLoaded) {
+    copyWithFeedback(buildText(item), btn);
+    return;
+  }
+  if (typeof setButtonBusy === 'function') {
+    setButtonBusy(btn, true, 'Carregando…');
+  }
+  ensureNetItemResponse(item).then(function () {
+    if (typeof setButtonBusy === 'function') { setButtonBusy(btn, false); }
+    copyWithFeedback(buildText(item), btn);
+  }).catch(function (err) {
+    if (typeof setButtonBusy === 'function') { setButtonBusy(btn, false); }
+    var msg = 'Erro ao ler o corpo da resposta: ' +
+      (typeof formatErr === 'function' ? formatErr(err) : ((err && err.message) || String(err || 'falha')));
+    var curFb = document.getElementById('net-inspector-feedback');
+    if (curFb) {
+      curFb.innerHTML = '<span class="err">' + esc(msg) + '</span>';
+    } else {
+      var statusEl = document.getElementById('net-monitor-status');
+      if (statusEl) { statusEl.textContent = msg; }
+    }
+    if (typeof flashButtonDanger === 'function') { flashButtonDanger(btn); }
+  });
+}
 
 var tabRedePanel = document.getElementById('tab-rede');
 if (tabRedePanel) {
   tabRedePanel.addEventListener('click', function (e) {
     if (!e.target.closest) { return; }
+
+    var closeInspBtn = e.target.closest('[data-net-close]');
+    if (closeInspBtn) {
+      if (typeof closeNetMonitorInspector === 'function') { closeNetMonitorInspector(); }
+      else if (typeof selectNetMonitorItem === 'function') { selectNetMonitorItem(null); }
+      return;
+    }
 
     var kindBtn = e.target.closest('[data-net-kind]');
     if (kindBtn) {
@@ -569,8 +695,8 @@ if (tabRedePanel) {
       var callId = Number(copyCallBtn.getAttribute('data-net-copy-call'));
       var item = findNetItem(callId);
       if (!item) { return; }
-      ensureNetItemResponse(item).then(function () {
-        copyWithFeedback(JSON.stringify(formatNetCallExportJson(item), null, 2), copyCallBtn);
+      copyNetInspectorWithBusy(copyCallBtn, item, function (loaded) {
+        return JSON.stringify(formatNetCallExportJson(loaded), null, 2);
       });
       return;
     }
@@ -580,9 +706,8 @@ if (tabRedePanel) {
       var respId = Number(copyRespBtn.getAttribute('data-net-copy-resp'));
       var rItem = findNetItem(respId);
       if (!rItem) { return; }
-      ensureNetItemResponse(rItem).then(function () {
-        var text = rItem.responseJson != null ? JSON.stringify(rItem.responseJson, null, 2) : (rItem.responseText || '');
-        copyWithFeedback(text, copyRespBtn);
+      copyNetInspectorWithBusy(copyRespBtn, rItem, function (loaded) {
+        return loaded.responseJson != null ? JSON.stringify(loaded.responseJson, null, 2) : (loaded.responseText || '');
       });
       return;
     }
@@ -661,14 +786,16 @@ if (typeof syncDumpCopyBtn === 'function') {
 // Inicializa o monitor de rede Fluig (listener em tempo real; HAR sincroniza ao confirmar Fluig).
 initNetworkMonitor();
 
-if (!hasDevtoolsContext) {
+if (!devtoolsContextReady) {
   pageIsFluig = false;
   if (typeof onFluigStateChange === 'function') { onFluigStateChange(false); }
   showNonFluigState({ outsideDevTools: true });
 } else if (panelVisible) {
+  syncPageInteractiveState(false);
   checkFluigAndRefresh().then(function () {
     if (panelVisible) { schedulePageWatch(); }
   });
 } else {
+  syncPageInteractiveState(false);
   pendingPageRefresh = true;
 }

@@ -491,12 +491,21 @@ function publishFormMeta(raw) {
   startFormDocument(info);
 }
 
+function showFormMetaError(err) {
+  var el = document.getElementById('form-meta');
+  if (!el) { return; }
+  var msg = typeof formatErr === 'function'
+    ? formatErr(err)
+    : ((err && err.message) || String(err || 'falha'));
+  el.innerHTML = '<div class="inline-alert inline-alert-err" role="alert">Não foi possível ler metadados do formulário: ' + esc(msg) + '</div>';
+}
+
 function loadFormMeta() {
   if (!document.getElementById('form-meta')) { return; }
   if (typeof loadFormEvents === 'function') { loadFormEvents(); }
   evalInPage(buildFormMetaExpr())
     .then(function (raw) { publishFormMeta(raw || {}); })
-    .catch(function () {});
+    .catch(function (err) { showFormMetaError(err); });
 }
 
 function noteFormMetaFromProcess() {

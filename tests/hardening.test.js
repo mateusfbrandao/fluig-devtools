@@ -343,7 +343,7 @@ describe('F16 e F17: inspetor DataGrid (.btn-warn, <=4 acoes, dirty e rascunho p
 
     assert.match(html, /class="btn-warn"[^>]*data-dg-apply-dom="tb_itens"/);
     assert.match(html, /id="dg-dirty-tb_itens"[^>]*hidden>não aplicado</);
-    assert.equal(/data-dg-copy-val/.test(html), false);
+    assert.match(html, /data-dg-copy-val="tb_itens"/);
     assert.equal(/data-copy-row/.test(html), false);
     assert.match(html, /data-copy="item___1"/);
 

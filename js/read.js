@@ -22,7 +22,54 @@ function readSetBusy(busy) {
   }
 }
 
+function syncMatchDirtyFromTextarea(ta) {
+  if (!ta) { return false; }
+  var cardId = ta.getAttribute ? (ta.getAttribute('data-card-id') || '') : '';
+  if (!cardId && ta.id && ta.id.indexOf('match-val-') === 0) {
+    cardId = ta.id.slice('match-val-'.length);
+  }
+  if (!cardId) { return false; }
+
+  var origVal = '';
+  if (ta._matchOrigValue != null) {
+    origVal = String(ta._matchOrigValue);
+  } else if (typeof textareaHistory !== 'undefined' && ta.id && textareaHistory[ta.id]) {
+    var initVal = textareaHistory[ta.id].initialValue;
+    origVal = initVal != null ? String(initVal) : '';
+  } else if (ta.getAttribute && ta.getAttribute('data-orig-value') != null) {
+    origVal = String(ta.getAttribute('data-orig-value'));
+  }
+
+  var curVal = ta.value != null ? String(ta.value) : '';
+  var isDirty = curVal !== origVal;
+  var badge = document.getElementById('match-dirty-' + cardId);
+  if (badge) { badge.hidden = !isDirty; }
+  var card = document.getElementById(cardId);
+  if (card && card.classList) { card.classList.toggle('dirty', isDirty); }
+  return isDirty;
+}
+
+function syncMatchAppliedValue(ta, appliedVal) {
+  if (!ta) { return; }
+  var valStr = appliedVal != null ? String(appliedVal) : '';
+  ta._matchOrigValue = valStr;
+  if (typeof ta.setAttribute === 'function') {
+    ta.setAttribute('data-orig-value', valStr);
+  }
+  ta.value = valStr;
+  if (typeof initTextareaHistory === 'function') {
+    initTextareaHistory(ta, valStr);
+  }
+  syncMatchDirtyFromTextarea(ta);
+}
+
 function readField(overrideName) {
+  var ctxErr = typeof getPageContextError === 'function' ? getPageContextError() : '';
+  if (ctxErr) {
+    var outEl = document.getElementById('read-output');
+    if (outEl) { outEl.innerHTML = '<span class="muted">' + esc(ctxErr) + '</span>'; }
+    return;
+  }
   var typed = (typeof overrideName === 'string'
     ? overrideName
     : ((document.getElementById('read-field') || {}).value || '')).trim();
@@ -70,21 +117,24 @@ function readField(overrideName) {
 
         var mEscName = esc(m.name).replace(/"/g, '&quot;');
         var cardId = 'match-card-' + idx;
+        var origVal = m.value != null ? String(m.value) : '';
+        var isZoom = !!(m.zoom || m.type === 'zoom');
 
         html +=
           '<div class="match" id="' + cardId + '">' +
           '<div class="match-editor-head">' +
           '<div class="inline-flex-wrap-sm">' +
           '<span class="k k-compact">name</span><code>' + esc(m.name) + '</code>' +
+          '<span class="tag warn dg-dirty-badge" id="match-dirty-' + cardId + '" hidden>não aplicado</span>' +
           '<button type="button" class="btn-icon" data-copy="' + mEscName + '" title="Copiar nome do campo" aria-label="Copiar nome do campo ' + mEscName + '">' + COPY_SVG + '</button> ' + matchTags(m) +
           '</div>' +
           '<div class="match-editor-acts">' +
           '<button type="button" class="btn-warn" data-match-apply-dom="' + mEscName + '" data-card-id="' + cardId + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
           focusBtn +
-          '<button type="button" data-match-copy-val="' + cardId + '" title="Copiar conteúdo do campo">Copiar Conteúdo</button>' +
+          '<button type="button" data-match-copy-val="' + cardId + '" title="Copiar conteúdo do campo">Copiar</button>' +
           '<button type="button" data-revert-ta="match-val-' + cardId + '" title="Reverter para o valor original do formulário (Ctrl+Z)">Reverter</button>' +
           '</div></div>' +
-          '<textarea class="match-textarea" id="match-val-' + cardId + '" placeholder="(vazio)">' + esc(m.value || '') + '</textarea>' +
+          '<textarea class="match-textarea" id="match-val-' + cardId + '" data-card-id="' + cardId + '" data-orig-value="' + esc(origVal).replace(/"/g, '&quot;') + '" data-is-zoom="' + (isZoom ? 'true' : 'false') + '" placeholder="(vazio)">' + esc(origVal) + '</textarea>' +
           renderZoomLines(m.zoom) +
           '<div class="match-feedback" id="match-status-' + cardId + '" aria-live="polite"></div>' +
           '</div>';
@@ -106,7 +156,12 @@ function readField(overrideName) {
       result.matches.forEach(function (m, idx) {
         var cardId = 'match-card-' + idx;
         var ta = document.getElementById('match-val-' + cardId);
-        if (ta) { initTextareaHistory(ta, m.value || ''); }
+        if (ta) {
+          var origVal = m.value != null ? String(m.value) : '';
+          ta._matchOrigValue = origVal;
+          initTextareaHistory(ta, origVal);
+          syncMatchDirtyFromTextarea(ta);
+        }
       });
 
       recordRead(typed, result.matches);

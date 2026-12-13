@@ -142,7 +142,8 @@ function renderHistory(kind) {
     '<div class="hist-head"><strong>Histórico de Ações</strong> ' +
     '<span class="muted">só nesta sessão do DevTools</span>' +
     (allEntries.length ? '<button type="button" data-hist-clear="all">Limpar</button>' : '') +
-    '</div>';
+    '</div>' +
+    '<div id="read-history-status" class="hist-feedback" aria-live="polite"></div>';
 
   if (!allEntries.length) {
     box.innerHTML = head + '<p class="muted">Nenhum registro ainda nesta sessão.</p>';

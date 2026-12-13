@@ -127,6 +127,56 @@ function setButtonBusy(btn, busy, busyLabel) {
   }
 }
 
+function isGridNavKey(key) {
+  return key === 'ArrowLeft' || key === 'ArrowRight' ||
+    key === 'ArrowUp' || key === 'ArrowDown' ||
+    key === 'Home' || key === 'End';
+}
+
+function findNextGridCell(elCell, key, ctrlOrMeta) {
+  if (!elCell || !elCell.closest) { return null; }
+  var tr = elCell.closest('tr');
+  var tbody = tr ? tr.parentElement : null;
+  if (!tr || !tbody) { return null; }
+
+  var rowCells = Array.prototype.slice.call(tr.querySelectorAll('.dg-cell'));
+  var colPos = rowCells.indexOf(elCell);
+  var rows = Array.prototype.slice.call(tbody.querySelectorAll('tr'));
+  var rowPos = rows.indexOf(tr);
+  if (colPos < 0 || rowPos < 0) { return null; }
+
+  if (key === 'ArrowLeft') { return colPos > 0 ? rowCells[colPos - 1] : null; }
+  if (key === 'ArrowRight') { return colPos < rowCells.length - 1 ? rowCells[colPos + 1] : null; }
+  if (key === 'ArrowUp') {
+    return rowPos > 0 ? (rows[rowPos - 1].querySelectorAll('.dg-cell')[colPos] || null) : null;
+  }
+  if (key === 'ArrowDown') {
+    return rowPos < rows.length - 1 ? (rows[rowPos + 1].querySelectorAll('.dg-cell')[colPos] || null) : null;
+  }
+  if (key === 'Home') {
+    return ctrlOrMeta ? (rows[0].querySelectorAll('.dg-cell')[0] || null) : (rowCells[0] || null);
+  }
+  if (key === 'End') {
+    if (ctrlOrMeta) {
+      var lastRowCells = rows[rows.length - 1].querySelectorAll('.dg-cell');
+      return lastRowCells[lastRowCells.length - 1] || null;
+    }
+    return rowCells[rowCells.length - 1] || null;
+  }
+  return null;
+}
+
+function focusGridCell(elCell) {
+  if (!elCell) { return; }
+  if (typeof elCell.focus === 'function') {
+    try { elCell.focus({ preventScroll: true }); }
+    catch (eFocus) { elCell.focus(); }
+  }
+  if (typeof elCell.scrollIntoView === 'function') {
+    elCell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+}
+
 // Gera o HTML de um valor copiável: code + botão de copiar inline.
 function renderCopyable(value, escValue) {
   if (value === '' || value == null) {

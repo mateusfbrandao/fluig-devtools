@@ -58,9 +58,14 @@
               <path d="M10.3 10.3 14 14" />
             </svg>
             <label class="visually-hidden" for="read-field">Filtrar ou ler campo do formulário</label>
-            <input id="read-field" type="text" placeholder="filtrar ou ler um campo" autocomplete="off" title="Filtra a lista. Enter lê o campo digitado." role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-field-ac" />
+            <input id="read-field" type="text" placeholder="filtrar ou ler um campo" autocomplete="off" title="Filtra a lista. Enter lê o campo digitado; ↓ abre sugestões." role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-field-ac" />
+            <button id="btn-read-ac-toggle" type="button" class="btn-ac-toggle" title="Sugestões de campos" aria-label="Sugestões de campos" aria-expanded="false" aria-controls="read-field-ac">▾</button>
           </div>
-          <div id="read-field-ac" class="ac-box" role="listbox"></div>
+          <div id="read-field-ac-popover" class="ac-popover" hidden>
+            <div id="read-field-ac" class="ac-box" role="listbox" aria-label="Sugestões de campos"></div>
+            <div id="read-field-ac-empty" class="ac-empty muted" hidden></div>
+            <div id="read-field-ac-foot" class="ac-foot muted" hidden></div>
+          </div>
         </div>
         <button id="btn-read" type="button" class="primary">Ler</button>
         <button id="btn-read-history" type="button" aria-expanded="false" aria-controls="read-history">Histórico</button>
@@ -119,36 +124,43 @@
             <input id="ds-name" type="text" placeholder="nome do dataset (ex: colleague)" autocomplete="off" title="Consulta via DatasetFactory.getDataset na sessão autenticada do usuário" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="ds-name-ac" />
             <button id="btn-ds-clear" type="button" class="btn-input-clear" title="Limpar campo" hidden aria-label="Limpar campo">&times;</button>
           </div>
-          <div id="ds-name-ac" class="ac-box" role="listbox"></div>
+          <div id="ds-name-ac-popover" class="ac-popover" hidden>
+            <div id="ds-name-ac" class="ac-box" role="listbox" aria-label="Sugestões de datasets"></div>
+            <div id="ds-name-ac-empty" class="ac-empty muted" hidden></div>
+            <div id="ds-name-ac-foot" class="ac-foot muted" hidden></div>
+          </div>
         </div>
         <button id="btn-ds-run" type="button" class="primary">Consultar</button>
+        <button id="btn-ds-cancel" type="button" hidden>Cancelar</button>
       </div>
+      <div id="ds-confirm" class="confirm" role="alert" hidden></div>
       <details class="ds-more" id="ds-more">
         <summary>Colunas e filtros</summary>
-        <div class="field-row">
-          <label class="visually-hidden" for="ds-fields">Colunas do dataset</label>
-          <input id="ds-fields" type="text" placeholder="colunas, separadas por vírgula (vazio = todas)" autocomplete="off" />
+        <div class="details-body">
+          <div class="field-row">
+            <label class="visually-hidden" for="ds-fields">Colunas do dataset</label>
+            <input id="ds-fields" type="text" placeholder="colunas, separadas por vírgula (vazio = todas)" autocomplete="off" />
+          </div>
+          <div class="field-row">
+            <label class="visually-hidden" for="ds-order">Ordenação do dataset</label>
+            <input id="ds-order" type="text" placeholder="ordenação, separadas por vírgula (opcional)" autocomplete="off" />
+            <label class="ds-limit">Limite
+              <input id="ds-limit" type="number" min="1" max="300" value="50" title="Máximo de linhas devolvidas à grade" />
+            </label>
+          </div>
+          <div class="ds-filters-head">
+            <span>Filtros</span>
+            <button id="btn-ds-add" type="button">Adicionar filtro</button>
+            <button id="btn-ds-from-net" type="button">Da rede</button>
+          </div>
+          <div id="ds-constraints"></div>
         </div>
-        <div class="field-row">
-          <label class="visually-hidden" for="ds-order">Ordenação do dataset</label>
-          <input id="ds-order" type="text" placeholder="ordenação, separadas por vírgula (opcional)" autocomplete="off" />
-          <label class="ds-limit">Limite
-            <input id="ds-limit" type="number" min="1" max="300" value="50" title="Máximo de linhas devolvidas à grade" />
-          </label>
-        </div>
-        <div class="ds-filters-head">
-          <span>Filtros</span>
-          <button id="btn-ds-add" type="button">Adicionar filtro</button>
-          <button id="btn-ds-from-net" type="button">Da rede</button>
-        </div>
-        <div id="ds-constraints"></div>
       </details>
       <label class="ds-mask"><input type="checkbox" id="ds-opt-mask" checked /> Mascarar dados sensíveis na grade</label>
       <div class="toolbar">
         <button id="btn-ds-copy" type="button" disabled>Copiar JSON</button>
         <span id="ds-status" class="muted" aria-live="polite"></span>
       </div>
-      <div id="ds-confirm" class="confirm" role="alert" hidden></div>
       <div id="ds-result" class="out"></div>
     </section>
     </div>
@@ -187,7 +199,8 @@
         <label><input type="checkbox" id="net-opt-preserve" checked /> Preservar ao navegar</label>
       </div>
       <div class="dg-grid-wrap net-monitor-wrap">
-        <div id="net-monitor-list" class="net-monitor-list" role="listbox" aria-label="Chamadas de rede Fluig"></div>
+        <div id="net-monitor-empty" class="dg-inspector-empty">Nenhuma chamada com os filtros atuais. Use o formulário ou desmarque o ruído do portal.</div>
+        <div id="net-monitor-list" class="net-monitor-list" role="listbox" aria-label="Chamadas de rede Fluig" hidden></div>
         <div id="net-monitor-inspector" class="dg-inspector" hidden></div>
       </div>
     </section>
@@ -196,28 +209,36 @@
     <div id="tab-dump" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-dump" hidden>
     <section>
       <h2 class="visually-hidden">Dump JSON</h2>
-      <p class="muted">JSON da página para colar numa IA. A rede só inclui chamadas feitas com o DevTools aberto.</p>
-      <fieldset class="dump-options">
-        <legend>Incluir no dump</legend>
-        <label><input type="checkbox" id="dump-opt-fields" checked /> Campos e tabelas</label>
-        <label><input type="checkbox" id="dump-opt-context" checked /> Contexto (solicitação, usuário)</label>
-        <label class="dump-options-full" title="Ativa a captura opt-in de console.* (log, info, warn, error, debug) na página inspecionada"><input type="checkbox" id="dump-opt-logs" /> Capturar logs do console (opt-in na página)</label>
-        <div class="dump-options-net">
-          <label><input type="checkbox" id="dump-opt-datasets" checked /> Chamadas de dataset</label>
-          <label><input type="checkbox" id="dump-opt-rest" checked /> Chamadas REST</label>
-          <label class="dump-sub"><input type="checkbox" id="dump-opt-responses" /> Incluir retornos (amostra de linhas / corpo)</label>
-          <label class="dump-sub"><input type="checkbox" id="dump-opt-noise" /> Incluir chamadas internas do portal (ruído)</label>
-        </div>
-        <label><input type="checkbox" id="dump-opt-compact" /> Compacto (omitir vazios, truncar textos longos)</label>
-        <label><input type="checkbox" id="dump-opt-mask" checked /> Mascarar dados sensíveis</label>
-      </fieldset>
-      <div class="toolbar mb-12">
+      <div class="toolbar mb-8">
         <button id="btn-dump" type="button" class="primary">Gerar dump JSON</button>
         <button id="btn-copy-dump" type="button" disabled>Copiar JSON</button>
+        <label class="ds-mask dump-mask-opt"><input type="checkbox" id="dump-opt-mask" checked /> Mascarar dados sensíveis</label>
         <span id="dump-status" class="muted" aria-live="polite"></span>
       </div>
       <label class="visually-hidden" for="dump-json">Dump JSON gerado</label>
       <textarea id="dump-json" readonly placeholder="O JSON aparece aqui após 'Gerar dump JSON'."></textarea>
+      <details class="dump-more">
+        <summary>Opções incluídas no dump (campos, contexto, rede, logs)</summary>
+        <div class="details-body">
+          <p class="muted dump-note">JSON da página para colar numa IA. A rede só inclui chamadas feitas com o DevTools aberto.</p>
+          <fieldset class="dump-options">
+            <legend>Incluir no dump</legend>
+            <label><input type="checkbox" id="dump-opt-fields" checked /> Campos e tabelas</label>
+            <label><input type="checkbox" id="dump-opt-context" checked /> Contexto (solicitação, usuário)</label>
+            <div class="dump-options-full dump-logs-wrap">
+              <label title="Ativa a captura opt-in de console.* (log, info, warn, error, debug) na página inspecionada"><input type="checkbox" id="dump-opt-logs" /> Capturar logs do console (opt-in na página)</label>
+              <p class="dump-opt-note">A captura altera <code>console.*</code> na página; desmarcar não remove o hook até recarregar a página.</p>
+            </div>
+            <div class="dump-options-net">
+              <label><input type="checkbox" id="dump-opt-datasets" checked /> Chamadas de dataset</label>
+              <label><input type="checkbox" id="dump-opt-rest" checked /> Chamadas REST</label>
+              <label class="dump-sub"><input type="checkbox" id="dump-opt-responses" /> Incluir retornos (amostra de linhas / corpo)</label>
+              <label class="dump-sub"><input type="checkbox" id="dump-opt-noise" /> Incluir chamadas internas do portal (ruído)</label>
+            </div>
+            <label><input type="checkbox" id="dump-opt-compact" /> Compacto (omitir vazios, truncar textos longos)</label>
+          </fieldset>
+        </div>
+      </details>
     </section>
     </div>
 

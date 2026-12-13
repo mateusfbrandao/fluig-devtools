@@ -10,9 +10,7 @@
 // A lista mostra sempre os cinco nomes, como presente ou ausente. presente
 // se o nome está no catálogo ou se a função existe no cliente. Se a função
 // rodou depois que o painel abriu, a linha também traz frame, contagem, hora
-// e erro. Com catálogo, omite os scripts e o fonte. Sem catálogo, presente só
-// com função no cliente ou definição real no script (function NOME ou
-// NOME = function); os scripts seguem no fallback.
+// e erro. O fonte do evento não aparece e não há varredura de scripts.
 
 var FORM_EVENT_NAMES = [
   'displayFields',
@@ -178,7 +176,6 @@ function buildFormEventsStartExpr(jobId, opts) {
     '    jobs[jobId] = {',
     '      status: "ok",',
     '      events: collectEvents(wins),',
-    '      scripts: null,',
     '      catalog: null,',
     '      skippedCatalog: true',
     '    };',
@@ -203,34 +200,6 @@ function buildFormEventsStartExpr(jobId, opts) {
     '    try { clearTimeout(safetyTimer); } catch (e) {}',
     '    if (!Object.prototype.hasOwnProperty.call(jobs, jobId)) { return; }',
     '    jobs[jobId] = payload;',
-    '  }',
-    '  function platformScript(url) {',
-    '    return /jquery|bootstrap|fluig-style-guide|\\/style-guide\\/|\\/portal\\/resources\\/|mustache|moment(\\.min)?\\.js/i.test(String(url || ""));',
-    '  }',
-    '  function sameOrigin(win, url) {',
-    '    try { return new URL(url, win.location.href).origin === win.location.origin; }',
-    '    catch (e) { return false; }',
-    '  }',
-    '  function scriptName(src) {',
-    '    var clean = String(src || "").split("#")[0].split("?")[0];',
-    '    if (clean.length > 80) { clean = "\\u2026" + clean.slice(-79); }',
-    '    return clean;',
-    '  }',
-    '  function definedNames(text) {',
-    '    var found = [];',
-    '    var names = NAMES.concat(["beforeMovementOptions"]);',
-    '    var body = String(text || "");',
-    '    for (var i = 0; i < names.length; i++) {',
-    '      var name = names[i];',
-    '      // var/let/const com o mesmo nome não é função (ex.: var inputFields = document.getElementsByTagName).',
-    '      var re = new RegExp("(?:function\\\\s+" + name + "\\\\b|\\\\b" + name + "\\\\s*=\\\\s*function)");',
-    '      if (re.test(body)) { found.push(name); }',
-    '    }',
-    '    return found;',
-    '  }',
-    '  function inWidget(node) {',
-    '    try { return !!(node.closest && node.closest(".wcm-widget-class, .super-widget, .widget-custom-inside")); }',
-    '    catch (e) { return false; }',
     '  }',
     '  function onlyDigits(v) {',
     '    var s = "";',
@@ -284,6 +253,7 @@ function buildFormEventsStartExpr(jobId, opts) {
     '    }',
     '    return ids;',
     '  }',
+    '  var catalogError = "";',
     '  async function readFormCatalogAsync(winsList) {',
     '    var bag = { companyId: "", formId: "" };',
     '    for (var w = 0; w < winsList.length; w++) {',
@@ -354,81 +324,20 @@ function buildFormEventsStartExpr(jobId, opts) {
     '      };',
     '      if (ac) { fetchOpts.signal = ac.signal; }',
     '      var resp = await fetch("/webdesk/ECMCardIndexService", fetchOpts);',
-    '      if (!resp || !resp.ok) { return null; }',
+    '      if (!resp || !resp.ok) { catalogError = "HTTP " + (resp ? resp.status : "0"); return null; }',
     '      var text = await resp.text();',
     '      return eventIdsFromXml(text);',
     '    } catch (eFetch) {',
+    '      catalogError = errText(eFetch);',
     '      return null;',
-    '    } finally {',
-    '      if (timer != null) { clearTimeout(timer); }',
-    '    }',
-    '  }',
-    '  async function readExternalAsync(win, src) {',
-    '    if (!src || !sameOrigin(win, src) || platformScript(src)) { return ""; }',
-    '    var fetcher = (win && typeof win.fetch === "function") ? win.fetch.bind(win) : (typeof fetch === "function" ? fetch : null);',
-    '    if (!fetcher) { return ""; }',
-    '    var ac = typeof AbortController === "function" ? new AbortController() : null;',
-    '    var timer = ac ? setTimeout(function () { try { ac.abort(); } catch (e) {} }, 5000) : null;',
-    '    try {',
-    '      var fetchOpts = { credentials: "same-origin", cache: "force-cache" };',
-    '      if (ac) { fetchOpts.signal = ac.signal; }',
-    '      var resp = await fetcher(src, fetchOpts);',
-    '      if (!resp || !resp.ok) { return ""; }',
-    '      var contentLen = resp.headers && typeof resp.headers.get === "function" ? Number(resp.headers.get("content-length")) : 0;',
-    '      if (contentLen && contentLen > 262144) {',
-    '        try { if (resp.body && typeof resp.body.cancel === "function") { resp.body.cancel(); } } catch (eCancel) {}',
-    '        return "";',
-    '      }',
-    '      var body = String(await resp.text() || "");',
-    '      return body.length > 262144 ? "" : body;',
-    '    } catch (e) {',
-    '      return "";',
     '    } finally {',
     '      if (timer != null) { clearTimeout(timer); }',
     '    }',
     '  }',
     '  (async function () {',
     '    try {',
-    '      var topHref = "";',
-    '      try { topHref = String(window.location.href || ""); } catch (eHref) {}',
-    '      var workflow = /(?:page)?workflowview/i.test(topHref) || /(?:processinstanceid|processid)=/i.test(topHref);',
-    '      try { if (!workflow && window.ECM && window.ECM.workflowView) { workflow = true; } } catch (eWf) {}',
     '      var catalog = await readFormCatalogAsync(wins);',
-    '      var scripts = [];',
-    '      if (!(catalog && catalog.length)) {',
-    '        var tasks = [];',
-    '        for (var s = 0; s < wins.length && tasks.length < 24; s++) {',
-    '          var doc;',
-    '          try { doc = wins[s].document; } catch (eDoc) { continue; }',
-    '          var nodes;',
-    '          try { nodes = doc.querySelectorAll("script"); } catch (eNodes) { continue; }',
-    '          for (var k = 0; k < nodes.length && tasks.length < 24; k++) {',
-    '            var node = nodes[k];',
-    '            if (workflow && s === 0 && !inWidget(node)) { continue; }',
-    '            var type = "";',
-    '            try { type = String(node.getAttribute("type") || "").toLowerCase(); } catch (eType) {}',
-    '            if (type && type !== "text/javascript" && type !== "application/javascript" && type !== "module") { continue; }',
-    '            var src = "";',
-    '            try { src = node.getAttribute("src") || ""; } catch (eSrc) {}',
-    '            if (src && platformScript(src)) { continue; }',
-    '            if (src) {',
-    '              tasks.push((function (winRef, frameIdx, srcUrl) {',
-    '                return readExternalAsync(winRef, srcUrl).then(function (text) {',
-    '                  return { frame: frameLabel(winRef, frameIdx), name: scriptName(srcUrl), defines: definedNames(text) };',
-    '                });',
-    '              })(wins[s], s, src));',
-    '            } else {',
-    '              var inlineText = "";',
-    '              try { inlineText = String(node.textContent || ""); } catch (eText) { inlineText = ""; }',
-    '              var inlineDefines = definedNames(inlineText);',
-    '              if (!inlineDefines.length) { continue; }',
-    '              tasks.push(Promise.resolve({ frame: frameLabel(wins[s], s), name: "inline", defines: inlineDefines }));',
-    '            }',
-    '          }',
-    '        }',
-    '        if (tasks.length) { scripts = await Promise.all(tasks); }',
-    '      }',
-    '      finish({ status: "ok", events: collectEvents(wins), scripts: scripts, catalog: catalog });',
+    '      finish({ status: "ok", events: collectEvents(wins), catalog: catalog, catalogError: catalogError || "" });',
     '    } catch (err) {',
     '      finish({ status: "error", message: errText(err) });',
     '    }',
@@ -440,12 +349,12 @@ function buildFormEventsStartExpr(jobId, opts) {
 
 var formEventsToken = 0;
 var formEventsSeq = 0;
-var formEventsCatalogCache = { key: null, scripts: null, catalog: null };
+var formEventsCatalogCache = { key: null, catalog: null };
 
 function resetFormEventsCache() {
   formEventsToken++;
   formEventsLastSnap = null;
-  formEventsCatalogCache = { key: null, scripts: null, catalog: null };
+  formEventsCatalogCache = { key: null, catalog: null };
 }
 
 function formEventPad(n) {
@@ -469,17 +378,6 @@ function formEventHitText(hit) {
     if (hit.lastError) { text += ' · erro: ' + hit.lastError; }
   }
   return text;
-}
-
-function formEventDefinedIn(scripts, name) {
-  var found = [];
-  for (var i = 0; i < scripts.length; i++) {
-    var script = scripts[i] || {};
-    var defines = script.defines || [];
-    if (defines.indexOf(name) < 0) { continue; }
-    found.push((script.name || 'script') + ' · ' + (script.frame || 'frame'));
-  }
-  return found.join(', ');
 }
 
 function formEventCatalogNames(snap) {
@@ -531,10 +429,10 @@ function toggleFormEventsGroup() {
   if (next && typeof next.focus === 'function') { next.focus(); }
 }
 
-function formEventPresent(name, catalog, hits, scripts) {
+function formEventPresent(name, catalog, hits) {
   if (hits.length) { return true; }
   if (catalog) { return catalog.indexOf(name) >= 0; }
-  return !!formEventDefinedIn(scripts, name);
+  return false;
 }
 
 function formEventValueRows(name, present, hits) {
@@ -551,10 +449,9 @@ function formEventValueRows(name, present, hits) {
 function renderFormEvents(snap) {
   formEventsLastSnap = snap || {};
   var el = document.getElementById('form-events');
-  if (!el || typeof ctxRow !== 'function' || typeof ctxGroup !== 'function' || typeof esc !== 'function') { return; }
+  if (!el || typeof ctxRow !== 'function' || typeof esc !== 'function') { return; }
   var eventsOpen = formEventsGroupWasOpen(el);
   var events = (snap && snap.events) || [];
-  var scripts = (snap && snap.scripts) || [];
   var byName = Object.create(null);
   for (var i = 0; i < events.length; i++) {
     if (events[i] && events[i].name) { byName[events[i].name] = events[i]; }
@@ -565,25 +462,24 @@ function renderFormEvents(snap) {
     var name = FORM_EVENT_NAMES[n];
     var item = byName[name];
     var hits = (item && item.hits) || [];
-    rows += formEventValueRows(name, formEventPresent(name, catalog, hits, scripts), hits);
-  }
-  var scriptsGroup = '';
-  if (!catalog) {
-    var scriptRows = '';
-    for (var s = 0; s < scripts.length; s++) {
-      var script = scripts[s] || {};
-      var text = (script.name || 'script') + ' · ' + (script.frame || 'frame');
-      if (script.defines && script.defines.length) { text += ' · define ' + script.defines.join(', '); }
-      scriptRows += ctxRow('Script', text);
-    }
-    if (!scriptRows) { scriptRows = ctxRow('Script', 'nenhum script de formulário neste carregamento'); }
-    scriptsGroup = ctxGroup('Scripts carregados', scriptRows);
+    rows += formEventValueRows(name, formEventPresent(name, catalog, hits), hits);
   }
   var note = catalog
     ? 'A lista mostra os cinco eventos como presente ou ausente. presente quando o nome está no catálogo ou a função existe no cliente. Se a função rodou depois que o painel abriu, a linha também mostra frame, contagem, hora e erro. O painel não chama a função.'
-    : 'Sem o catálogo, presente só se a função existir no cliente ou um script do formulário a definir. A contagem vale só para função que o cliente executou depois que o painel abriu. O painel não chama a função.';
-  el.innerHTML = '<div class="ctx-board form-events"><div>' +
-    formEventsGroup(note, rows, eventsOpen) + '</div>' + scriptsGroup + '</div>';
+    : 'Sem o catálogo, presente só se a função existir no cliente. A contagem vale só para função que o cliente executou depois que o painel abriu. O painel não chama a função.';
+  var catalogErrHtml = (snap && snap.catalogError)
+    ? '<div class="inline-alert inline-alert-err" role="alert">Falha ao consultar catálogo SOAP de eventos (' + esc(snap.catalogError) + '). Exibindo apenas eventos detectados no cliente.</div>'
+    : '';
+  el.innerHTML = catalogErrHtml + '<div class="ctx-board form-events"><div>' +
+    formEventsGroup(note, rows, eventsOpen) + '</div></div>';
+}
+
+function showFormEventsError(msg) {
+  var el = document.getElementById('form-events');
+  if (!el) { return; }
+  var text = msg || 'Não foi possível ler os eventos do formulário.';
+  var safeText = typeof esc === 'function' ? esc(text) : String(text);
+  el.innerHTML = '<div class="inline-alert inline-alert-err" role="alert">' + safeText + '</div>';
 }
 
 function formEventsCacheKey() {
@@ -625,6 +521,7 @@ function loadFormEvents(opts) {
       }
       if (!started || !started.ok) {
         cleanupDsJob(jobId);
+        showFormEventsError((started && started.message) || 'Não foi possível iniciar a leitura dos eventos do formulário.');
         return;
       }
       var attempts = 0;
@@ -644,16 +541,14 @@ function loadFormEvents(opts) {
             if (job && job.status === 'ok') {
               var snap = {
                 events: job.events || [],
-                scripts: job.scripts,
-                catalog: job.catalog
+                catalog: job.catalog,
+                catalogError: job.catalogError || ''
               };
               if (job.skippedCatalog && sameKey) {
-                snap.scripts = formEventsCatalogCache.scripts || [];
                 snap.catalog = formEventsCatalogCache.catalog || null;
               } else if (!job.skippedCatalog) {
                 formEventsCatalogCache = {
                   key: formEventsCacheKey() || 'page',
-                  scripts: Array.isArray(job.scripts) ? job.scripts : [],
                   catalog: Array.isArray(job.catalog) ? job.catalog : null
                 };
               }
@@ -661,6 +556,7 @@ function loadFormEvents(opts) {
               return;
             }
             if (job && job.status === 'error') {
+              showFormEventsError(job.message || 'Erro ao ler os eventos do formulário.');
               return;
             }
             if (attempts < maxAttempts) {
@@ -668,8 +564,9 @@ function loadFormEvents(opts) {
               return;
             }
             cleanupDsJob(jobId);
+            showFormEventsError('Tempo esgotado ao ler os eventos do formulário.');
           })
-          .catch(function () {
+          .catch(function (err) {
             if (token !== formEventsToken) {
               cleanupDsJob(jobId);
               return;
@@ -679,11 +576,16 @@ function loadFormEvents(opts) {
               return;
             }
             cleanupDsJob(jobId);
+            var msg = typeof formatErr === 'function' ? formatErr(err) : ((err && err.message) || String(err || 'falha'));
+            showFormEventsError('Erro ao ler os eventos do formulário: ' + msg);
           });
       }
       poll();
     })
-    .catch(function () {
+    .catch(function (err) {
       cleanupDsJob(jobId);
+      if (token !== formEventsToken) { return; }
+      var msg = typeof formatErr === 'function' ? formatErr(err) : ((err && err.message) || String(err || 'falha'));
+      showFormEventsError('Erro ao ler os eventos do formulário: ' + msg);
     });
 }

@@ -31,10 +31,11 @@ describe('Layout & Responsividade (F2, F3, F6, F7, F12, F13)', () => {
   const panelHtml = fs.readFileSync(path.join(ROOT_DIR, 'panel.html'), 'utf8');
   const panelCss = fs.readFileSync(path.join(ROOT_DIR, 'css/panel.css'), 'utf8');
 
-  it('F2 e F3: #tab-dados usa overflow-y: auto em vez de overflow: hidden e preserva altura minima de #ds-result', () => {
+  it('F2 e F3: #tab-dados usa overflow-y: auto apenas no tab-panel, sem scroll aninhado em > section, e preserva altura minima de #ds-result', () => {
     assert.doesNotMatch(panelCss, /#tab-dados:not\(\[hidden\]\)\s*\{[^}]*overflow:\s*hidden/);
     assert.doesNotMatch(panelCss, /#tab-dados:not\(\[hidden\]\)\s*>\s*section\s*\{[^}]*overflow:\s*hidden/);
-    assert.match(panelCss, /#tab-dados:not\(\[hidden\]\)\s*>\s*section\s*\{[^}]*overflow-y:\s*auto/);
+    assert.doesNotMatch(panelCss, /#tab-dados:not\(\[hidden\]\)\s*>\s*section\s*\{[^}]*overflow-y:\s*auto/);
+    assert.match(panelCss, /#tab-dados:not\(\[hidden\]\)\s*\{[^}]*overflow-y:\s*auto/);
     assert.match(panelCss, /#tab-dados\s+#ds-result\.out\s*\{[^}]*min-height:\s*(?:1[4-9]\d|[2-9]\d\d)px/);
   });
 

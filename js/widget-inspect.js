@@ -428,6 +428,13 @@ function renderWidgetList() {
 }
 
 function loadWidgets() {
+  var ctxErr = typeof getPageContextError === 'function' ? getPageContextError() : '';
+  if (ctxErr) {
+    widgetSetStatus('');
+    var listBox = document.getElementById('widget-list');
+    if (listBox) { listBox.innerHTML = '<span class="muted">' + esc(ctxErr) + '</span>'; }
+    return;
+  }
   widgetSetStatus('<span class="muted">Lendo widgets…</span>');
   evalInPage(buildWidgetScanExpr())
     .then(function (result) {

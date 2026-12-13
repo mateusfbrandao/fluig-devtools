@@ -74,14 +74,47 @@ function recordSet(rawName, oldValue, newValue, target) {
 // Historico — acoes das entradas
 // ---------------------------------------------------------------------------
 
+function clearHistoryError() {
+  var statusEl = document.getElementById('read-history-status');
+  if (statusEl) { statusEl.innerHTML = ''; }
+}
+
+function showHistoryError(msg) {
+  var statusEl = document.getElementById('read-history-status');
+  if (statusEl) {
+    statusEl.innerHTML = '<div class="inline-alert inline-alert-err" role="alert">' + esc(msg) + '</div>';
+    return;
+  }
+  var box = document.getElementById('read-history');
+  if (box) {
+    var errHtml = '<div id="read-history-status" class="hist-feedback" aria-live="polite">' +
+      '<div class="inline-alert inline-alert-err" role="alert">' + esc(msg) + '</div></div>';
+    var head = box.querySelector ? box.querySelector('.hist-head') : null;
+    if (head && head.insertAdjacentHTML) {
+      head.insertAdjacentHTML('afterend', errHtml);
+    } else {
+      box.innerHTML = errHtml + (box.innerHTML || '');
+    }
+    return;
+  }
+  var fieldStatus = document.getElementById('field-status');
+  if (fieldStatus) {
+    fieldStatus.innerHTML = '<span class="err">' + esc(msg) + '</span>';
+  }
+}
+
 // Restaurar devolve o valor anterior no DOM sem sobrescrever a busca ativa. Nao grava no Fluig.
 function restoreFromHistory(kind, id) {
   var e = findHistoryEntry(kind, id);
   if (!e || !e.canRestore || !e.fieldName) { return; }
+  clearHistoryError();
   var oldValue = e.oldValue != null ? String(e.oldValue) : '';
   evalInPage(buildSetExpr(e.fieldName, oldValue))
     .then(function (res) {
-      if (!res || res.setCount === 0) { return; }
+      if (!res || res.setCount === 0) {
+        showHistoryError('Não foi possível restaurar ' + e.fieldName + ': elemento não encontrado no DOM.');
+        return;
+      }
       var readBackVal = res.readBack != null ? String(res.readBack) : oldValue;
       var before = res.before != null ? String(res.before) : '';
       var baseMeta = e.meta || {};
@@ -105,12 +138,21 @@ function restoreFromHistory(kind, id) {
           if (btns[i].getAttribute('data-match-apply-dom') === e.fieldName) {
             var cardId = btns[i].getAttribute('data-card-id');
             var ta = cardId ? document.getElementById('match-val-' + cardId) : null;
-            if (ta) { ta.value = readBackVal; }
+            if (ta) {
+              if (typeof syncMatchAppliedValue === 'function') {
+                syncMatchAppliedValue(ta, readBackVal);
+              } else {
+                ta.value = readBackVal;
+              }
+            }
           }
         }
       }
     })
-    .catch(function () {});
+    .catch(function (err) {
+      var msg = typeof formatErr === 'function' ? formatErr(err) : ((err && err.message) || String(err || 'falha'));
+      showHistoryError('Erro ao restaurar ' + e.fieldName + ': ' + msg);
+    });
 }
 
 // Reler: leitura nao altera nada, entao roda direto.

@@ -11,7 +11,7 @@ Tudo roda na aba inspecionada. A extensão não pede permissão de rede, armazen
 | Aba | O que faz |
 | --- | --- |
 | **Processo** | Número, código, descrição e versão do processo, situação, solicitante, início e fim, formulário, atividade atual, responsáveis, destinos seguintes e a trilha de movimentos (atividade, data, hora, responsável), somente leitura. Sem solicitação, indica a aba Formulário. Eventos de processo rodam no servidor e não aparecem no cliente. |
-| **Formulário** | Lista campos simples e tabelas pai-filho. Lê, localiza e altera o valor no DOM. A leitura de zoom mostra valor gravado, texto exibido e dataset, sem abrir a lupa e sem consultar o dataset. No topo, mostra nome, versão, id do formulário, id da ficha e empresa quando a página tem ficha. Abaixo, lista os cinco eventos do formulário como presente ou ausente. Se o Fluig devolver o catálogo, omite os scripts. Se o catálogo não vier, lista também os scripts carregados. |
+| **Formulário** | Lista campos simples e tabelas pai-filho. Lê, localiza e altera o valor no DOM. A leitura de zoom mostra valor gravado, texto exibido e dataset, sem abrir a lupa e sem consultar o dataset. No topo, mostra nome, versão, id do formulário, id da ficha e empresa quando a página tem ficha. Abaixo, lista os cinco eventos do formulário como presente ou ausente. |
 | **Widget** | Instâncias SuperWidget da página: código, instanceId, slot, classes, bindings, métodos e configurações em texto. Não chama `init` nem handlers. |
 | **Consultar Dataset** | Executa `DatasetFactory.getDataset` (nome, colunas, ordenação e filtros) com a sessão autenticada do usuário. No cliente, bloqueia apenas `dsSetCardValue` e pede confirmação para nomes sugestivos de escrita; datasets customizados executam código server-side. |
 | **Rede Fluig** | Chamadas de dataset e REST capturadas com o DevTools aberto. Filtra por tipo, oculta ruído interno do portal e permite inspecionar cada chamada. |
@@ -23,11 +23,11 @@ Processo, Formulário e Widget releem a página quando a URL, o `src` de um ifra
 
 Na aba Formulário, abaixo do cabeçalho, o painel lê os eventos do formulário com a sessão da página (`getCustomizationEvents`, usuário e senha vazios). O grupo Eventos do formulário começa recolhido e recolhe com a mesma faixa das tabelas pai-filho. O id enviado é o do índice da ficha (`formId`, `cardIndexDocumentId` ou `parentDocumentId`), não o id do card. A lista mostra sempre `displayFields`, `enableFields`, `inputFields`, `validateForm` e `beforeSendValidate`, nesta ordem, e marca cada um como presente ou ausente. O fonte do evento não aparece.
 
-presente quando o nome está no catálogo ou quando a função existe no cliente. ausente quando o catálogo foi lido, o nome não veio e não há função no cliente. Com catálogo, os scripts carregados ficam de fora.
+presente quando o nome está no catálogo ou quando a função existe no cliente. ausente quando o catálogo foi lido, o nome não veio e não há função no cliente.
 
 Se a função existir no cliente e o Fluig a executar depois que o painel abriu, a linha começa com presente e mantém o frame, a contagem, a hora da última chamada e o erro. Se não rodou, a linha fica só presente ou ausente.
 
-Quando o catálogo falha, vem vazio ou a página não tem id de formulário, a lista continua com os cinco nomes e os scripts que o formulário carregou. Sem catálogo, presente só se a função existir no cliente ou um script definir a função de verdade (`function nome` ou `nome = function`). Uma variável com o mesmo nome, como `var inputFields = document.getElementsByTagName`, não conta como evento.
+Quando o catálogo falha, vem vazio ou a página não tem id de formulário, a lista continua com os cinco nomes e marca presente apenas se a função existir no cliente.
 
 `displayFields`, `enableFields`, `inputFields` e `validateForm` rodam no servidor. `beforeSendValidate` roda no navegador. A contagem começa em zero mesmo que o evento já tenha rodado antes. O painel só observa a execução feita pelo Fluig: não chama a função e não grava nada. Se a função devolver um valor, inclusive `false`, esse retorno chega intacto a quem chamou. Se ela lançar, o erro fica registrado e é relançado.
 

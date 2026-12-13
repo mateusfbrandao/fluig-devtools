@@ -388,7 +388,9 @@ function renderNetInspector(item) {
     html += '<button type="button" data-net-test-ds="' + itemIdEsc + '" title="Preencher e abrir na aba Consultar Dataset">Testar em Consultar Dataset</button>';
     html += '<button type="button" data-net-copy-ds-code="' + itemIdEsc + '" title="Copiar código JS DatasetFactory.getDataset">Copiar JS</button>';
   }
+  html += '<button type="button" class="btn-icon net-inspector-close" data-net-close title="Fechar detalhes (Esc)" aria-label="Fechar detalhes">&times;</button>';
   html += '</div></div>';
+  html += '<div class="dg-inspector-feedback" id="net-inspector-feedback" aria-live="polite"></div>';
 
   html += '<div class="net-detail-meta">' +
     '<div class="row"><span class="k">URL</span><code class="break-all">' + esc(item.url) + '</code></div>';
@@ -541,6 +543,12 @@ function getSelectedNetMonitorItem() {
   return null;
 }
 
+function syncNetMonitorEmptyState(listEl, hasItems) {
+  var emptyEl = document.getElementById('net-monitor-empty');
+  if (listEl) { listEl.hidden = !hasItems; }
+  if (emptyEl) { emptyEl.hidden = !!hasItems; }
+}
+
 function renderNetInspectorPanel(selectedItem) {
   var inspEl = document.getElementById('net-monitor-inspector');
   if (!inspEl) { return; }
@@ -584,10 +592,7 @@ function updateNetMonitorRowAfterAppError(item) {
       existingRow.parentNode.replaceChild(newRow, existingRow);
       if (hadFocus) { newRow.focus(); }
     } else if (netItemMatchesFilter(item) && isInNetMonitorItems(item.id)) {
-      var emptyEl = listEl.querySelector('.dg-inspector-empty');
-      if (emptyEl && emptyEl.parentNode) {
-        emptyEl.parentNode.removeChild(emptyEl);
-      }
+      syncNetMonitorEmptyState(listEl, true);
       var insRow = buildNetRowElement(item);
       var wasScrolled = listEl.scrollTop > 0;
       insertNetRowInOrder(listEl, insRow, item.id);
@@ -639,12 +644,14 @@ function renderNetworkMonitor() {
   updateNetMonitorSummary(items);
 
   if (!items.length) {
-    listEl.innerHTML = '<div class="dg-inspector-empty">Nenhuma chamada com os filtros atuais. Use o formulário ou desmarque o ruído do portal.</div>';
+    listEl.innerHTML = '';
+    syncNetMonitorEmptyState(listEl, false);
     renderNetInspectorPanel(getSelectedNetMonitorItem());
     return;
   }
 
   // Mostra as mais recentes no topo
+  syncNetMonitorEmptyState(listEl, true);
   listEl.innerHTML = '';
   var frag = document.createDocumentFragment();
   for (var i = items.length - 1; i >= 0; i--) {
@@ -656,18 +663,21 @@ function renderNetworkMonitor() {
 }
 
 function selectNetMonitorItem(id) {
-  var nextId = Number(id);
+  var nextId = (id == null || id === '') ? null : Number(id);
+  if (nextId !== null && isNaN(nextId)) { nextId = null; }
   var prevId = netMonitorSelectedId;
   netMonitorSelectedId = nextId;
 
   var selectedItem = null;
-  if (netMonitorSelectedItem && netMonitorSelectedItem.id === nextId) {
-    selectedItem = netMonitorSelectedItem;
-  } else {
-    for (var i = 0; i < netMonitorItems.length; i++) {
-      if (netMonitorItems[i].id === nextId) {
-        selectedItem = netMonitorItems[i];
-        break;
+  if (nextId !== null) {
+    if (netMonitorSelectedItem && netMonitorSelectedItem.id === nextId) {
+      selectedItem = netMonitorSelectedItem;
+    } else {
+      for (var i = 0; i < netMonitorItems.length; i++) {
+        if (netMonitorItems[i].id === nextId) {
+          selectedItem = netMonitorItems[i];
+          break;
+        }
       }
     }
   }
@@ -711,7 +721,28 @@ function selectNetMonitorItem(id) {
       } else if (selectedItem.id === netMonitorSelectedId) {
         renderNetInspectorPanel(selectedItem);
       }
+    }).catch(function (err) {
+      if (gen !== netMonitorGen || selectedItem.id !== netMonitorSelectedId) { return; }
+      renderNetInspectorPanel(selectedItem);
+      var fb = document.getElementById('net-inspector-feedback');
+      if (fb) {
+        var msg = typeof formatErr === 'function' ? formatErr(err) : ((err && err.message) || String(err || 'falha'));
+        fb.innerHTML = '<span class="err">Erro ao carregar corpo da resposta: ' + esc(msg) + '</span>';
+      }
     });
+  }
+}
+
+function closeNetMonitorInspector() {
+  var prevId = netMonitorSelectedId;
+  selectNetMonitorItem(null);
+  var listEl = document.getElementById('net-monitor-list');
+  if (listEl) {
+    var row = prevId != null
+      ? listEl.querySelector('.net-row[data-net-select="' + prevId + '"]')
+      : null;
+    if (!row) { row = listEl.querySelector('.net-row[data-net-select]'); }
+    if (row && typeof row.focus === 'function') { row.focus(); }
   }
 }
 
@@ -745,7 +776,60 @@ function loadNetworkMonitorFromHar() {
   });
 }
 
+var netClearConfirmTimer = null;
+
+function resetNetClearConfirm(restoreSummary) {
+  if (netClearConfirmTimer) {
+    clearTimeout(netClearConfirmTimer);
+    netClearConfirmTimer = null;
+  }
+  var btn = document.getElementById('btn-net-clear');
+  if (btn) {
+    if (typeof btn.removeAttribute === 'function') { btn.removeAttribute('data-confirm'); }
+    if (btn.classList) { btn.classList.remove('danger'); }
+    btn.textContent = btn._origClearText || 'Limpar';
+  }
+  if (restoreSummary) {
+    updateNetMonitorSummary();
+  }
+}
+
+function confirmClearNetworkMonitor() {
+  var btn = document.getElementById('btn-net-clear');
+  if (!btn) {
+    clearNetworkMonitor();
+    return true;
+  }
+  if (!netMonitorItems.length) {
+    resetNetClearConfirm(true);
+    return false;
+  }
+  if (btn.getAttribute && btn.getAttribute('data-confirm') === '1') {
+    resetNetClearConfirm(false);
+    clearNetworkMonitor();
+    return true;
+  }
+  if (btn._origClearText == null) {
+    btn._origClearText = btn.textContent || 'Limpar';
+  }
+  if (typeof btn.setAttribute === 'function') { btn.setAttribute('data-confirm', '1'); }
+  if (btn.classList) { btn.classList.add('danger'); }
+  btn.textContent = 'Confirmar limpar?';
+  var statusEl = document.getElementById('net-monitor-status');
+  if (statusEl) {
+    var count = netMonitorItems.length;
+    statusEl.textContent = 'Clique novamente para limpar ' + count + (count === 1 ? ' chamada' : ' chamadas');
+  }
+  if (netClearConfirmTimer) { clearTimeout(netClearConfirmTimer); }
+  netClearConfirmTimer = setTimeout(function () {
+    netClearConfirmTimer = null;
+    resetNetClearConfirm(true);
+  }, 3000);
+  return false;
+}
+
 function clearNetworkMonitor() {
+  resetNetClearConfirm(false);
   netMonitorGen++;
   netMonitorItems = [];
   netMonitorSeen = Object.create(null);
@@ -814,6 +898,11 @@ function handleNetListKeydown(e) {
   if (!targetRow || !listEl.contains(targetRow)) { return; }
 
   var key = e.key;
+  if (key === 'Escape' && netMonitorSelectedId != null) {
+    e.preventDefault();
+    selectNetMonitorItem(null);
+    return;
+  }
   if (key === 'Enter' || key === ' ' || key === 'Spacebar') {
     e.preventDefault();
     selectNetMonitorItem(targetRow.getAttribute('data-net-select'));
@@ -880,10 +969,7 @@ function handleNetRequestFinished(entry) {
         }
       }
       if (netItemMatchesFilter(added)) {
-        var emptyEl = listEl.querySelector('.dg-inspector-empty');
-        if (emptyEl && emptyEl.parentNode) {
-          emptyEl.parentNode.removeChild(emptyEl);
-        }
+        syncNetMonitorEmptyState(listEl, true);
         var rowEl = buildNetRowElement(added);
         var wasScrolled = listEl.scrollTop > 0;
         listEl.insertBefore(rowEl, listEl.firstChild);
@@ -891,9 +977,10 @@ function handleNetRequestFinished(entry) {
           listEl.scrollTop += rowEl.offsetHeight;
         }
       }
-      if (!listEl.querySelector('.net-row') && !listEl.querySelector('.dg-inspector-empty')) {
-        listEl.innerHTML = '<div class="dg-inspector-empty">Nenhuma chamada com os filtros atuais. Use o formulário ou desmarque o ruído do portal.</div>';
-      } else {
+      var hasRows = !!((listEl.querySelector && listEl.querySelector('.net-row')) ||
+        (listEl.children && listEl.children.length > 0));
+      syncNetMonitorEmptyState(listEl, hasRows);
+      if (hasRows) {
         syncNetListRovingTabindex(listEl);
       }
     }
@@ -911,6 +998,35 @@ function initNetworkMonitor() {
   if (listEl && !listEl._netKeyBound) {
     listEl._netKeyBound = true;
     listEl.addEventListener('keydown', handleNetListKeydown);
+  }
+  var inspEl = document.getElementById('net-monitor-inspector');
+  if (inspEl && !inspEl._netInspBound) {
+    inspEl._netInspBound = true;
+    inspEl.addEventListener('click', function (e) {
+      if (!e.target || !e.target.closest) { return; }
+      var closeBtn = e.target.closest('[data-net-close]');
+      if (closeBtn) {
+        e.preventDefault();
+        if (typeof e.stopPropagation === 'function') { e.stopPropagation(); }
+        closeNetMonitorInspector();
+      }
+    });
+    inspEl.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && netMonitorSelectedId != null) {
+        e.preventDefault();
+        closeNetMonitorInspector();
+      }
+    });
+  }
+  var clearBtn = document.getElementById('btn-net-clear');
+  if (clearBtn && !clearBtn._netClearKeyBound) {
+    clearBtn._netClearKeyBound = true;
+    clearBtn.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && clearBtn.getAttribute && clearBtn.getAttribute('data-confirm') === '1') {
+        e.preventDefault();
+        resetNetClearConfirm(true);
+      }
+    });
   }
   loadNetworkMonitorFromHar();
   var net = typeof chrome !== 'undefined' && chrome.devtools && chrome.devtools.network;
