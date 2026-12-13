@@ -8,7 +8,9 @@
 // Autocomplete ANTES dos handlers de Enter: listener na mesma tecla e no mesmo
 // elemento dispara na ordem de registro, e o dropdown precisa poder consumir o
 // Enter (escolher a sugestao) sem que o Ler/Setar rode junto.
-attachAutocomplete('read-field', 'read-field-ac');
+attachAutocomplete('read-field', 'read-field-ac', function (label) {
+  readField(label);
+});
 
 var tabBtnProcesso = document.getElementById('tab-btn-processo');
 if (tabBtnProcesso) { tabBtnProcesso.addEventListener('click', function () { switchTab('processo'); }); }
@@ -28,9 +30,9 @@ if (tabBtnRede) { tabBtnRede.addEventListener('click', function () { switchTab('
 var tabBtnDump = document.getElementById('tab-btn-dump');
 if (tabBtnDump) { tabBtnDump.addEventListener('click', function () { switchTab('dump'); }); }
 
-document.getElementById('btn-read').addEventListener('click', readField);
+document.getElementById('btn-read').addEventListener('click', function () { readField(); });
 document.getElementById('read-field').addEventListener('keydown', function (e) {
-  if (e.key === 'Enter') { readField(); }
+  if (e.key === 'Enter' && !e.defaultPrevented) { readField(); }
 });
 
 // Delegacao em read-output para aplicar o valor no DOM nos cards de busca

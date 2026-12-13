@@ -51,6 +51,10 @@ function isTransientContextError(err) {
 // Consultar Dataset). Varredura de DOM e a assinatura da página não geram XHR;
 // se entrassem na janela, o monitor esconderia as chamadas reais do Fluig.
 function evalInPage(expression, options) {
+  if (typeof chrome === 'undefined' || !chrome.devtools || !chrome.devtools.inspectedWindow ||
+      typeof chrome.devtools.inspectedWindow.eval !== 'function') {
+    return Promise.reject(new Error('Contexto fora do Chrome DevTools.'));
+  }
   var track = !!(options && options.track);
   var noRetry = !!(options && options.noRetry);
   return new Promise(function (resolve, reject) {

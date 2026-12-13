@@ -504,10 +504,10 @@ function formEventsGroupWasOpen(el) {
 }
 
 function formEventsGroup(note, rows, open) {
-  var band = '<div class="browser-table-band' + (open ? ' expanded' : '') + '" data-toggle-form-events role="button" tabindex="0" aria-expanded="' + (open ? 'true' : 'false') + '">' +
-    '<span class="caret">▶</span>' +
+  var band = '<button type="button" class="browser-table-band' + (open ? ' expanded' : '') + '" data-toggle-form-events aria-expanded="' + (open ? 'true' : 'false') + '">' +
+    '<span class="caret" aria-hidden="true">▶</span>' +
     '<span class="tbl-name">' + esc('Eventos do formulário') + '</span>' +
-    '</div>';
+    '</button>';
   if (!open) { return band; }
   return band +
     '<div class="browser-table-content">' +
@@ -601,13 +601,6 @@ function formEventsCacheKey() {
   if (!el) { return; }
   el.addEventListener('click', function (e) {
     if (!e.target.closest || !e.target.closest('[data-toggle-form-events]')) { return; }
-    toggleFormEventsGroup();
-  });
-  el.addEventListener('keydown', function (e) {
-    if (e.key !== 'Enter' && e.key !== ' ') { return; }
-    var band = e.target.closest && e.target.closest('[data-toggle-form-events]');
-    if (!band || e.target !== band) { return; }
-    e.preventDefault();
     toggleFormEventsGroup();
   });
 })();

@@ -7,6 +7,7 @@
 // em segundo plano. Sem ficha, mostra a widget que contém os campos.
 
 var formMetaState = null;
+var formMetaExpanded = false;
 var formMetaToken = 0;
 var formDocPending = '';
 var formDocKey = '';
@@ -301,12 +302,46 @@ function composeFormMeta(raw) {
   return info;
 }
 
+function formMetaSummaryHtml(info) {
+  var widgets = (info && info.widgets) || [];
+  var firstW = widgets[0];
+  var firstWidgetLabel = firstW ? ((firstW.code || firstW.id || '') + (firstW.instanceId ? ' · ' + firstW.instanceId : '')) : '';
+  var title = info.name || firstWidgetLabel || 'Metadados do formulário';
+
+  var chips = [];
+  if (info.version) { chips.push('v' + info.version); }
+  if (info.formId) { chips.push('Form ' + info.formId); }
+  if (info.cardId) { chips.push('Ficha ' + info.cardId); }
+  if (info.companyId) { chips.push('Emp ' + info.companyId); }
+  if (!info.name && widgets.length > 1) {
+    chips.push('+' + (widgets.length - 1) + ' widget(s)');
+  } else if (info.name && widgets.length > 0) {
+    chips.push(widgets.length + ' widget(s)');
+  }
+
+  var chipsHtml = '';
+  if (chips.length) {
+    chipsHtml = '<span class="form-meta-chips">' +
+      chips.map(function (c) { return '<span class="tag">' + esc(c) + '</span>'; }).join('') +
+      '</span>';
+  }
+  return '<summary class="form-meta-summary">' +
+    '<span class="caret" aria-hidden="true">▶</span>' +
+    '<span class="form-meta-title">' + esc(title) + '</span>' +
+    chipsHtml +
+    '</summary>';
+}
+
 function renderFormMeta(info) {
   var el = document.getElementById('form-meta');
   if (!el || typeof ctxRow !== 'function' || typeof ctxGroup !== 'function') { return; }
   if (!info) {
     el.innerHTML = '';
     return;
+  }
+  var prevDetails = el.querySelector ? el.querySelector('details.form-meta-details') : null;
+  if (prevDetails && typeof prevDetails.open === 'boolean') {
+    formMetaExpanded = prevDetails.open;
   }
   var formRows = ctxRow('Nome', info.name, 'is-strong') +
     ctxRow('Versão', info.version) +
@@ -325,11 +360,23 @@ function renderFormMeta(info) {
     el.innerHTML = '';
     return;
   }
-  var html = '<div class="ctx-board form-meta">';
-  if (formRows) { html += ctxGroup('Formulário', formRows); }
-  if (widgetRows) { html += ctxGroup(formRows ? 'Widget' : 'Formulário', widgetRows); }
-  html += '</div>';
-  el.innerHTML = html;
+  var bodyHtml = '<div class="ctx-board form-meta">';
+  if (formRows) { bodyHtml += ctxGroup('Formulário', formRows); }
+  if (widgetRows) { bodyHtml += ctxGroup(formRows ? 'Widget' : 'Formulário', widgetRows); }
+  bodyHtml += '</div>';
+
+  el.innerHTML =
+    '<details class="form-meta-details"' + (formMetaExpanded ? ' open' : '') + '>' +
+    formMetaSummaryHtml(info) +
+    '<div class="form-meta-body">' + bodyHtml + '</div>' +
+    '</details>';
+
+  var nextDetails = el.querySelector ? el.querySelector('details.form-meta-details') : null;
+  if (nextDetails && typeof nextDetails.addEventListener === 'function') {
+    nextDetails.addEventListener('toggle', function () {
+      formMetaExpanded = !!nextDetails.open;
+    });
+  }
 }
 
 function applyFormDocument(info, job) {

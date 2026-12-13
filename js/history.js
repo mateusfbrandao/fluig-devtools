@@ -99,25 +99,28 @@ function historyItemHtml(kind, e) {
     kindTag = ' <span class="tag">Leitura</span>';
   }
 
+  var actionBtn = '';
+  if (e.canRestore) {
+    actionBtn = '<button type="button" data-hist-restore="' + kind + ':' + e.id + '">' +
+      'Restaurar anterior</button>';
+  } else if (kind === 'read') {
+    actionBtn = '<button type="button" data-hist-reread="' + e.id + '">' +
+      'Ler de novo</button>';
+  }
+
   var head =
+    '<div class="hist-item-head">' +
     '<div class="row"><span class="hist-time">' + hhmmss(e.at) + '</span>' +
     '<code>' + esc(e.label) + '</code>' + kindTag + (e.tags ? ' ' + e.tags : '') +
-    (e.repeat > 1 ? ' <span class="tag">' + e.repeat + '×</span>' : '') + '</div>';
+    (e.repeat > 1 ? ' <span class="tag">' + e.repeat + '×</span>' : '') + '</div>' +
+    (actionBtn ? '<div class="hist-item-acts">' + actionBtn + '</div>' : '') +
+    '</div>';
 
   var body = e.rows.map(function (r) {
     return '<div class="row"><span class="k">' + esc(r.k) + '</span>' + r.v + '</div>';
   }).join('');
 
-  var actions = '';
-  if (e.canRestore) {
-    actions = '<div class="field-row"><button type="button" data-hist-restore="' + kind + ':' + e.id + '">' +
-      'Restaurar valor anterior</button></div>';
-  } else if (kind === 'read') {
-    actions = '<div class="field-row"><button type="button" data-hist-reread="' + e.id + '">' +
-      'Ler de novo</button></div>';
-  }
-
-  return '<div class="hist-item">' + head + body + actions + '</div>';
+  return '<div class="hist-item">' + head + body + '</div>';
 }
 
 function renderHistory(kind) {

@@ -102,6 +102,31 @@ function flashCopied(btn) {
   }, 1200);
 }
 
+function setButtonBusy(btn, busy, busyLabel) {
+  if (!btn) { return; }
+  if (busy) {
+    if (btn._busyOrigText == null) {
+      btn._busyOrigText = btn.textContent != null ? String(btn.textContent) : '';
+    }
+    btn.disabled = true;
+    if (typeof btn.setAttribute === 'function') {
+      btn.setAttribute('aria-busy', 'true');
+    }
+    if (busyLabel != null) {
+      btn.textContent = busyLabel;
+    }
+  } else {
+    btn.disabled = false;
+    if (typeof btn.removeAttribute === 'function') {
+      btn.removeAttribute('aria-busy');
+    }
+    if (btn._busyOrigText != null) {
+      btn.textContent = btn._busyOrigText;
+      btn._busyOrigText = null;
+    }
+  }
+}
+
 // Gera o HTML de um valor copiável: code + botão de copiar inline.
 function renderCopyable(value, escValue) {
   if (value === '' || value == null) {

@@ -122,7 +122,7 @@ function suggestionTags(s) {
 // A lista NAO abre so por foco: abre ao digitar (o pedido da feature) ou com a
 // seta para baixo, que serve de "me mostra tudo". Assim o painel nao abre com um
 // dropdown gigante na cara ao carregar.
-function attachAutocomplete(inputId, boxId) {
+function attachAutocomplete(inputId, boxId, onPick) {
   var input = document.getElementById(inputId);
   var box = document.getElementById(boxId);
   var shown = [];
@@ -217,10 +217,16 @@ function attachAutocomplete(inputId, boxId) {
 
   function pick(i) {
     if (i < 0 || i >= shown.length) { return; }
-    input.value = shown[i].label;
+    var chosen = shown[i];
+    input.value = chosen.label;
     close();
     if (typeof renderFieldBrowser === 'function' && typeof browserFields !== 'undefined' && browserFields.length) {
       renderFieldBrowser();
+    }
+    if (typeof onPick === 'function') {
+      onPick(chosen.label, chosen);
+    } else if (inputId === 'read-field' && typeof readField === 'function') {
+      readField(chosen.label);
     }
   }
 

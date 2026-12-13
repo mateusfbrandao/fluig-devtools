@@ -11,12 +11,14 @@ function clearTextareaHistory() {
   textareaHistory = Object.create(null);
 }
 
-function initTextareaHistory(el, initialValue) {
+function initTextareaHistory(el, initialValue, currentValue) {
   if (!el || !el.id) { return; }
   var val = initialValue != null ? String(initialValue) : (el.value || '');
+  var cur = currentValue != null ? String(currentValue) : val;
+  var stack = cur !== val ? [val, cur] : [val];
   textareaHistory[el.id] = {
-    stack: [val],
-    index: 0,
+    stack: stack,
+    index: stack.length - 1,
     initialValue: val,
     timer: null
   };

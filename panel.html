@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="pt-BR">
   <head>
     <meta charset="utf-8" />
+    <title>Fluig devtools</title>
     <link rel="stylesheet" href="css/panel.css" />
   </head>
   <body>
@@ -22,7 +23,7 @@
       <button id="tab-btn-formulario" type="button" class="chip" role="tab" aria-selected="false" aria-controls="tab-formulario" tabindex="-1">Formulário</button>
       <button id="tab-btn-widget" type="button" class="chip" role="tab" aria-selected="false" aria-controls="tab-widget" tabindex="-1">Widget</button>
       <button id="tab-btn-dados" type="button" class="chip" role="tab" aria-selected="false" aria-controls="tab-dados" tabindex="-1">Consultar Dataset</button>
-      <button id="tab-btn-rede" type="button" class="chip" role="tab" aria-selected="false" aria-controls="tab-rede" tabindex="-1">Rede Fluig</button>
+      <button id="tab-btn-rede" type="button" class="chip" role="tab" aria-selected="false" aria-controls="tab-rede" tabindex="-1">Rede Fluig <span class="tab-badge" id="net-tab-badge" hidden></span></button>
       <button id="tab-btn-dump" type="button" class="chip" role="tab" aria-selected="false" aria-controls="tab-dump" tabindex="-1">Dump JSON</button>
     </div>
 
@@ -30,7 +31,7 @@
     <section>
       <h2 class="visually-hidden">Processo</h2>
       <div class="field-row">
-        <button id="btn-reload-solicitacao" type="button" class="btn-icon" title="Recarregar solicitação">
+        <button id="btn-reload-solicitacao" type="button" class="btn-icon" title="Recarregar solicitação" aria-label="Recarregar processo">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M1.5 1.5v4.5h4.5"/>
             <path d="M2.3 10a6 6 0 1 0 1.2-6.2L1.5 6"/>
@@ -38,15 +39,17 @@
         </button>
         <span id="solicitacao-status" class="muted" aria-live="polite"></span>
       </div>
-      <div id="solicitacao-output" class="context-body"></div>
+      <div id="solicitacao-output" class="context-body"><div class="ctx-strip ctx-strip-empty"><span class="muted">Verificando contexto da página…</span></div></div>
     </section>
     </div>
 
     <div id="tab-formulario" class="tab-panel" role="tabpanel" aria-labelledby="tab-btn-formulario" hidden>
     <section class="workbench">
       <h2 class="visually-hidden">Formulário</h2>
-      <div id="form-meta" class="context-body"></div>
-      <div id="form-events" class="context-body"></div>
+      <div class="form-context-grid">
+        <div id="form-meta" class="context-body"></div>
+        <div id="form-events" class="context-body"></div>
+      </div>
       <div class="field-row">
         <div class="ac-wrap">
           <div class="search">
@@ -54,13 +57,14 @@
               <circle cx="7" cy="7" r="4.25" />
               <path d="M10.3 10.3 14 14" />
             </svg>
-            <input id="read-field" type="text" placeholder="filtrar ou ler um campo" autocomplete="off" title="Filtra a lista. Enter lê o campo digitado." role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="read-field-ac" />
+            <label class="visually-hidden" for="read-field">Filtrar ou ler campo do formulário</label>
+            <input id="read-field" type="text" placeholder="filtrar ou ler um campo" autocomplete="off" title="Filtra a lista. Enter lê o campo digitado." role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="read-field-ac" />
           </div>
           <div id="read-field-ac" class="ac-box" role="listbox"></div>
         </div>
         <button id="btn-read" type="button" class="primary">Ler</button>
         <button id="btn-read-history" type="button" aria-expanded="false" aria-controls="read-history">Histórico</button>
-        <button id="btn-browser-reload" type="button" class="btn-icon" title="Recarregar campos">
+        <button id="btn-browser-reload" type="button" class="btn-icon" title="Recarregar campos" aria-label="Recarregar campos do formulário">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M1.5 1.5v4.5h4.5"/>
             <path d="M2.3 10a6 6 0 1 0 1.2-6.2L1.5 6"/>
@@ -70,7 +74,7 @@
       </div>
       <div id="read-output" class="out"></div>
       <div id="read-history" class="hist"></div>
-      <div id="field-browser-body"></div>
+      <div id="field-browser-body"><span class="muted">Verificando contexto da página…</span></div>
     </section>
     </div>
 
@@ -83,9 +87,10 @@
             <circle cx="7" cy="7" r="4.25" />
             <path d="M10.3 10.3 14 14" />
           </svg>
+          <label class="visually-hidden" for="widget-filter">Filtrar widgets por código, instanceId ou id</label>
           <input id="widget-filter" type="text" placeholder="filtrar por código, instanceId ou id" autocomplete="off" />
         </div>
-        <button id="btn-widget-reload" type="button" class="btn-icon" title="Recarregar widgets da página">
+        <button id="btn-widget-reload" type="button" class="btn-icon" title="Recarregar widgets da página" aria-label="Recarregar widgets">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M1.5 1.5v4.5h4.5"/>
             <path d="M2.3 10a6 6 0 1 0 1.2-6.2L1.5 6"/>
@@ -95,7 +100,7 @@
       </div>
       <label class="ds-mask"><input type="checkbox" id="widget-opt-custom" /> Só customizados</label>
       <div id="widget-page" class="context-body"></div>
-      <div id="widget-list" class="out"></div>
+      <div id="widget-list" class="out"><span class="muted">Verificando contexto da página…</span></div>
     </section>
     </div>
 
@@ -110,7 +115,8 @@
               <circle cx="7" cy="7" r="4.25" />
               <path d="M10.3 10.3 14 14" />
             </svg>
-            <input id="ds-name" type="text" placeholder="nome do dataset (ex: colleague)" autocomplete="off" title="Consulta via DatasetFactory.getDataset na sessão autenticada do usuário" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ds-name-ac" />
+            <label class="visually-hidden" for="ds-name">Nome do dataset</label>
+            <input id="ds-name" type="text" placeholder="nome do dataset (ex: colleague)" autocomplete="off" title="Consulta via DatasetFactory.getDataset na sessão autenticada do usuário" role="combobox" aria-autocomplete="list" aria-haspopup="listbox" aria-expanded="false" aria-controls="ds-name-ac" />
             <button id="btn-ds-clear" type="button" class="btn-input-clear" title="Limpar campo" hidden aria-label="Limpar campo">&times;</button>
           </div>
           <div id="ds-name-ac" class="ac-box" role="listbox"></div>
@@ -120,9 +126,11 @@
       <details class="ds-more" id="ds-more">
         <summary>Colunas e filtros</summary>
         <div class="field-row">
+          <label class="visually-hidden" for="ds-fields">Colunas do dataset</label>
           <input id="ds-fields" type="text" placeholder="colunas, separadas por vírgula (vazio = todas)" autocomplete="off" />
         </div>
         <div class="field-row">
+          <label class="visually-hidden" for="ds-order">Ordenação do dataset</label>
           <input id="ds-order" type="text" placeholder="ordenação, separadas por vírgula (opcional)" autocomplete="off" />
           <label class="ds-limit">Limite
             <input id="ds-limit" type="number" min="1" max="300" value="50" title="Máximo de linhas devolvidas à grade" />
@@ -133,12 +141,11 @@
           <button id="btn-ds-add" type="button">Adicionar filtro</button>
           <button id="btn-ds-from-net" type="button">Da rede</button>
         </div>
-        <p class="muted ds-filter-hint">Igualdade: só o valor inicial. Faixa: inicial e final diferentes. LIKE é busca parcial.</p>
         <div id="ds-constraints"></div>
       </details>
       <label class="ds-mask"><input type="checkbox" id="ds-opt-mask" checked /> Mascarar dados sensíveis na grade</label>
       <div class="toolbar">
-        <button id="btn-ds-copy" type="button">Copiar JSON</button>
+        <button id="btn-ds-copy" type="button" disabled>Copiar JSON</button>
         <span id="ds-status" class="muted" aria-live="polite"></span>
       </div>
       <div id="ds-confirm" class="confirm" role="alert" hidden></div>
@@ -156,14 +163,14 @@
           <button type="button" class="chip" data-net-kind="rest" aria-pressed="false">REST</button>
           <button type="button" class="chip" data-net-kind="error" aria-pressed="false">Erros</button>
         </div>
-        <button id="btn-net-reload" type="button" class="btn-icon" title="Sincronizar com histórico da aba Network (HAR)">
+        <button id="btn-net-reload" type="button" class="btn-icon" title="Sincronizar com histórico da aba Network (HAR)" aria-label="Recarregar tráfego de rede">
           <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M1.5 1.5v4.5h4.5"/>
             <path d="M2.3 10a6 6 0 1 0 1.2-6.2L1.5 6"/>
           </svg>
         </button>
         <button id="btn-net-clear" type="button" title="Limpar lista de chamadas">Limpar</button>
-        <span id="net-monitor-status" class="muted net-status-auto"></span>
+        <span id="net-monitor-status" class="muted net-status-auto" aria-live="polite"></span>
       </div>
       <div class="dump-filter-row my-8">
         <div class="search">
@@ -171,6 +178,7 @@
             <circle cx="7" cy="7" r="4.25" />
             <path d="M10.3 10.3 14 14" />
           </svg>
+          <label class="visually-hidden" for="net-filter">Filtrar chamadas de rede</label>
           <input id="net-filter" type="text" placeholder="filtrar por dataset, URL, método ou constraint" autocomplete="off" />
         </div>
       </div>
@@ -180,7 +188,7 @@
       </div>
       <div class="dg-grid-wrap net-monitor-wrap">
         <div id="net-monitor-list" class="net-monitor-list" role="listbox" aria-label="Chamadas de rede Fluig"></div>
-        <div id="net-monitor-inspector" class="dg-inspector"></div>
+        <div id="net-monitor-inspector" class="dg-inspector" hidden></div>
       </div>
     </section>
     </div>
@@ -192,20 +200,23 @@
       <fieldset class="dump-options">
         <legend>Incluir no dump</legend>
         <label><input type="checkbox" id="dump-opt-fields" checked /> Campos e tabelas</label>
-        <label title="Ativa a captura opt-in de console.* (log, info, warn, error, debug) na página inspecionada"><input type="checkbox" id="dump-opt-logs" /> Capturar logs do console (opt-in na página)</label>
         <label><input type="checkbox" id="dump-opt-context" checked /> Contexto (solicitação, usuário)</label>
-        <label><input type="checkbox" id="dump-opt-datasets" checked /> Chamadas de dataset</label>
-        <label><input type="checkbox" id="dump-opt-rest" checked /> Chamadas REST</label>
-        <label class="dump-sub"><input type="checkbox" id="dump-opt-responses" /> Incluir retornos (amostra de linhas / corpo)</label>
-        <label class="dump-sub"><input type="checkbox" id="dump-opt-noise" /> Incluir chamadas internas do portal (ruído)</label>
+        <label class="dump-options-full" title="Ativa a captura opt-in de console.* (log, info, warn, error, debug) na página inspecionada"><input type="checkbox" id="dump-opt-logs" /> Capturar logs do console (opt-in na página)</label>
+        <div class="dump-options-net">
+          <label><input type="checkbox" id="dump-opt-datasets" checked /> Chamadas de dataset</label>
+          <label><input type="checkbox" id="dump-opt-rest" checked /> Chamadas REST</label>
+          <label class="dump-sub"><input type="checkbox" id="dump-opt-responses" /> Incluir retornos (amostra de linhas / corpo)</label>
+          <label class="dump-sub"><input type="checkbox" id="dump-opt-noise" /> Incluir chamadas internas do portal (ruído)</label>
+        </div>
         <label><input type="checkbox" id="dump-opt-compact" /> Compacto (omitir vazios, truncar textos longos)</label>
         <label><input type="checkbox" id="dump-opt-mask" checked /> Mascarar dados sensíveis</label>
       </fieldset>
       <div class="toolbar mb-12">
         <button id="btn-dump" type="button" class="primary">Gerar dump JSON</button>
-        <button id="btn-copy-dump" type="button">Copiar JSON</button>
+        <button id="btn-copy-dump" type="button" disabled>Copiar JSON</button>
         <span id="dump-status" class="muted" aria-live="polite"></span>
       </div>
+      <label class="visually-hidden" for="dump-json">Dump JSON gerado</label>
       <textarea id="dump-json" readonly placeholder="O JSON aparece aqui após 'Gerar dump JSON'."></textarea>
     </section>
     </div>

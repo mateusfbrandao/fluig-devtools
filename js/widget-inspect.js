@@ -418,7 +418,7 @@ function renderWidgetList() {
       html += '<button type="button" class="btn-icon-text" data-widget-focus="' + esc(i) + '" title="Rolar e destacar a raiz do widget">' +
         TARGET_SVG + '<span>Localizar</span></button>';
     }
-    html += '</div></div>';
+    html += '</div><div class="match-feedback" data-widget-feedback="' + esc(i) + '" aria-live="polite"></div></div>';
   }
   if (!shown) {
     box.innerHTML = '<span class="muted">Nenhum widget combina com o filtro.</span>';
@@ -450,12 +450,45 @@ function loadWidgets() {
     });
 }
 
+function findWidgetCardFeedback(index, btn) {
+  var card = btn && btn.closest ? btn.closest('.match') : null;
+  var fb = card && card.querySelector ? card.querySelector('.match-feedback') : null;
+  if (!fb) {
+    var list = document.getElementById('widget-list');
+    if (list && list.querySelector) {
+      fb = list.querySelector('[data-widget-feedback="' + String(index) + '"]');
+    }
+  }
+  return fb;
+}
+
+function showWidgetFocusError(index, btn, msg) {
+  var fb = findWidgetCardFeedback(index, btn);
+  if (fb) {
+    fb.innerHTML = '<span class="err">' + esc(msg) + '</span>';
+  } else {
+    widgetSetStatus('<span class="err">' + esc(msg) + '</span>');
+  }
+  if (btn && btn.classList) {
+    btn.classList.add('danger');
+    if (btn._dangerTimer) { clearTimeout(btn._dangerTimer); }
+    btn._dangerTimer = setTimeout(function () {
+      btn._dangerTimer = null;
+      btn.classList.remove('danger');
+    }, 2200);
+  }
+}
+
 function focusWidget(index, btn) {
   var widgets = (widgetScan && Array.isArray(widgetScan.widgets)) ? widgetScan.widgets : [];
   var w = widgets[index];
   if (!w || !w.id) { return; }
+  var fb = findWidgetCardFeedback(index, btn);
+  if (fb) { fb.innerHTML = ''; }
   var seq = 0;
   if (btn) {
+    if (btn.classList) { btn.classList.remove('danger'); }
+    if (btn._dangerTimer) { clearTimeout(btn._dangerTimer); btn._dangerTimer = null; }
     if (btn._focusOrigHtml == null) {
       btn._focusOrigHtml = btn.innerHTML != null ? String(btn.innerHTML) : '';
     }
@@ -475,13 +508,13 @@ function focusWidget(index, btn) {
       if (btn && btn._focusSeq !== seq) { return; }
       restoreBtn();
       if (!res || !res.ok) {
-        widgetSetStatus('<span class="err">' + esc((res && res.reason) || 'Não foi possível localizar.') + '</span>');
+        showWidgetFocusError(index, btn, (res && res.reason) || 'Não foi possível localizar.');
       }
     })
     .catch(function (err) {
       if (btn && btn._focusSeq !== seq) { return; }
       restoreBtn();
-      widgetSetStatus('<span class="err">Erro ao localizar: ' + esc(formatErr(err)) + '</span>');
+      showWidgetFocusError(index, btn, 'Erro ao localizar: ' + formatErr(err));
     });
 }
 

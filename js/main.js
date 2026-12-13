@@ -55,6 +55,10 @@ document.addEventListener('click', function (e) {
     var targetTa = document.getElementById(targetTaId);
     if (targetTa) {
       performRevert(targetTa);
+      if (targetTa.classList && targetTa.classList.contains('dg-inspector-textarea') &&
+          typeof syncDgDirtyFromTextarea === 'function') {
+        syncDgDirtyFromTextarea(targetTa);
+      }
       flashCopied(revertBtn);
     }
     return;
@@ -120,14 +124,20 @@ document.addEventListener('keydown', function (e) {
   // Redo: Ctrl+Shift+Z ou Ctrl+Y
   if ((key === 'z' && e.shiftKey) || key === 'y') {
     e.preventDefault();
-    performRedo(target);
+    if (performRedo(target) && target.classList && target.classList.contains('dg-inspector-textarea') &&
+        typeof syncDgDirtyFromTextarea === 'function') {
+      syncDgDirtyFromTextarea(target);
+    }
     return;
   }
 
   // Undo: Ctrl+Z (sem shift)
   if (key === 'z' && !e.shiftKey) {
     e.preventDefault();
-    performUndo(target);
+    if (performUndo(target) && target.classList && target.classList.contains('dg-inspector-textarea') &&
+        typeof syncDgDirtyFromTextarea === 'function') {
+      syncDgDirtyFromTextarea(target);
+    }
     return;
   }
 });
@@ -231,23 +241,31 @@ function readPageSignature() {
   }, function () { return null; });
 }
 
-function showNonFluigState() {
+function showNonFluigState(options) {
+  var outsideDevTools = !!(options && options.outsideDevTools) ||
+    typeof chrome === 'undefined' || !chrome.devtools;
   if (typeof cancelSolicitacaoRetry === 'function') { cancelSolicitacaoRetry(); }
   if (typeof cancelFieldBrowserRetry === 'function') { cancelFieldBrowserRetry(); }
   clearTextareaDebounceTimers();
   if (typeof clearTextareaHistory === 'function') { clearTextareaHistory(); }
+  if (typeof clearBrowserCellDrafts === 'function') { clearBrowserCellDrafts(); }
+  if (typeof dsSetRunBusy === 'function') { dsSetRunBusy(false); }
+  if (typeof readSetBusy === 'function') { readSetBusy(false); }
   invalidateFieldIndex();
   if (typeof browserFields !== 'undefined') { browserFields = []; }
   if (typeof browserRows !== 'undefined') { browserRows = []; }
   if (typeof solicitacaoView !== 'undefined') { solicitacaoView = null; }
   if (typeof formMetaState !== 'undefined') { formMetaState = null; }
+  if (typeof formMetaExpanded !== 'undefined') { formMetaExpanded = false; }
   if (typeof widgetScan !== 'undefined') { widgetScan = null; }
 
   var solStatus = document.getElementById('solicitacao-status');
   if (solStatus) { solStatus.textContent = ''; }
   var solOut = document.getElementById('solicitacao-output');
   if (solOut) {
-    solOut.innerHTML = '<div class="ctx-strip ctx-strip-empty"><span>Página atual não é Fluig (<code>WCMAPI</code> e <code>FLUIGC</code> ausentes). O painel permanece inerte.</span></div>';
+    solOut.innerHTML = outsideDevTools
+      ? '<div class="ctx-strip ctx-strip-empty"><span>Contexto fora do Chrome DevTools (F12). Abra o painel pela aba <strong>Fluig devtools</strong> do DevTools sobre uma página Fluig.</span></div>'
+      : '<div class="ctx-strip ctx-strip-empty"><span>Página atual não é Fluig (<code>WCMAPI</code> e <code>FLUIGC</code> ausentes). O painel permanece inerte.</span></div>';
   }
   var formMetaEl = document.getElementById('form-meta');
   if (formMetaEl) { formMetaEl.innerHTML = ''; }
@@ -256,7 +274,11 @@ function showNonFluigState() {
   var fieldStatus = document.getElementById('field-status');
   if (fieldStatus) { fieldStatus.textContent = ''; }
   var browserBody = document.getElementById('field-browser-body');
-  if (browserBody) { browserBody.innerHTML = '<span class="muted">Painel inerte fora de páginas Fluig.</span>'; }
+  if (browserBody) {
+    browserBody.innerHTML = outsideDevTools
+      ? '<span class="muted">Painel inerte fora do Chrome DevTools (F12).</span>'
+      : '<span class="muted">Painel inerte fora de páginas Fluig.</span>';
+  }
   var readOut = document.getElementById('read-output');
   if (readOut) { readOut.innerHTML = ''; }
   var widgetStatus = document.getElementById('widget-status');
@@ -264,9 +286,27 @@ function showNonFluigState() {
   var widgetPage = document.getElementById('widget-page');
   if (widgetPage) { widgetPage.innerHTML = ''; }
   var widgetList = document.getElementById('widget-list');
-  if (widgetList) { widgetList.innerHTML = '<span class="muted">Painel inerte fora de páginas Fluig.</span>'; }
+  if (widgetList) {
+    widgetList.innerHTML = outsideDevTools
+      ? '<span class="muted">Painel inerte fora do Chrome DevTools (F12).</span>'
+      : '<span class="muted">Painel inerte fora de páginas Fluig.</span>';
+  }
   if (typeof dsSetStatus === 'function') {
-    dsSetStatus('<span class="muted">Aguardando página Fluig.</span>');
+    dsSetStatus(outsideDevTools
+      ? '<span class="muted">Indisponível fora do Chrome DevTools (F12).</span>'
+      : '<span class="muted">Aguardando página Fluig.</span>');
+  }
+  var netStatus = document.getElementById('net-monitor-status');
+  if (netStatus) {
+    netStatus.textContent = outsideDevTools
+      ? 'Captura pausada fora do DevTools.'
+      : 'Captura pausada fora do Fluig.';
+  }
+  var dumpStatus = document.getElementById('dump-status');
+  if (dumpStatus) {
+    dumpStatus.innerHTML = outsideDevTools
+      ? '<span class="muted">Hooks e coleta pausados fora do DevTools.</span>'
+      : '<span class="muted">Hooks e coleta pausados fora do Fluig.</span>';
   }
 }
 
@@ -280,6 +320,11 @@ function syncConsoleLogHookIfEnabled() {
 
 function refreshInspectedPage() {
   if (pageIsFluig !== true) { return; }
+  var dumpStatus = document.getElementById('dump-status');
+  var dumpJson = document.getElementById('dump-json');
+  if (dumpStatus && dumpStatus.textContent && dumpStatus.textContent.indexOf('pausados') >= 0 && !(dumpJson && dumpJson.value)) {
+    dumpStatus.textContent = '';
+  }
   invalidateFieldIndex();
   if (typeof dsCatalogRequested !== 'undefined') {
     dsCatalogRequested = false;
@@ -407,60 +452,70 @@ function schedulePageWatch() {
 }
 
 var navPageTimer = null;
-chrome.devtools.network.onNavigated.addListener(function () {
-  pageWatchReady = false;
-  pageWatchSig = '';
-  pageIsFluig = null;
-  lastNavigatedAt = Date.now();
-  invalidateFieldIndex();
-  if (typeof cancelSolicitacaoRetry === 'function') { cancelSolicitacaoRetry(); }
-  if (typeof cancelFieldBrowserRetry === 'function') { cancelFieldBrowserRetry(); }
-  clearTextareaDebounceTimers();
-  if (typeof clearTextareaHistory === 'function') { clearTextareaHistory(); }
-  if (typeof flowToken !== 'undefined') { flowToken++; }
-  if (typeof historyToken !== 'undefined') { historyToken++; }
-  if (typeof formMetaToken !== 'undefined') { formMetaToken++; }
-  if (typeof dsRunToken !== 'undefined') { dsRunToken++; }
-  if (typeof dsCatalogToken !== 'undefined') { dsCatalogToken++; }
-  if (typeof dsCatalogRequested !== 'undefined') { dsCatalogRequested = false; }
-  if (typeof dsLastResult !== 'undefined') { dsLastResult = null; }
-  if (typeof dsLastPayload !== 'undefined') { dsLastPayload = null; }
-  if (typeof resetFormEventsCache === 'function') { resetFormEventsCache(); }
-  if (typeof onNavigatedNetworkMonitor === 'function') { onNavigatedNetworkMonitor(); }
+var hasDevtoolsContext = typeof chrome !== 'undefined' && !!chrome.devtools;
+if (hasDevtoolsContext && chrome.devtools.network && chrome.devtools.network.onNavigated &&
+    typeof chrome.devtools.network.onNavigated.addListener === 'function') {
+  chrome.devtools.network.onNavigated.addListener(function () {
+    pageWatchReady = false;
+    pageWatchSig = '';
+    pageIsFluig = null;
+    lastNavigatedAt = Date.now();
+    invalidateFieldIndex();
+    if (typeof cancelSolicitacaoRetry === 'function') { cancelSolicitacaoRetry(); }
+    if (typeof cancelFieldBrowserRetry === 'function') { cancelFieldBrowserRetry(); }
+    clearTextareaDebounceTimers();
+    if (typeof clearTextareaHistory === 'function') { clearTextareaHistory(); }
+    if (typeof clearBrowserCellDrafts === 'function') { clearBrowserCellDrafts(); }
+    if (typeof flowToken !== 'undefined') { flowToken++; }
+    if (typeof historyToken !== 'undefined') { historyToken++; }
+    if (typeof formMetaToken !== 'undefined') { formMetaToken++; }
+    if (typeof dsRunToken !== 'undefined') { dsRunToken++; }
+    if (typeof dsCatalogToken !== 'undefined') { dsCatalogToken++; }
+    if (typeof dsCatalogRequested !== 'undefined') { dsCatalogRequested = false; }
+    if (typeof dsLastResult !== 'undefined') { dsLastResult = null; }
+    if (typeof dsLastPayload !== 'undefined') { dsLastPayload = null; }
+    if (typeof dsSyncCopyBtn === 'function') { dsSyncCopyBtn(); }
+    if (typeof dsSetRunBusy === 'function') { dsSetRunBusy(false); }
+    if (typeof readSetBusy === 'function') { readSetBusy(false); }
+    if (typeof resetFormEventsCache === 'function') { resetFormEventsCache(); }
+    if (typeof onNavigatedNetworkMonitor === 'function') { onNavigatedNetworkMonitor(); }
 
-  if (pageWatchTimer) { clearTimeout(pageWatchTimer); pageWatchTimer = null; }
-  pageWatchGen++;
-  if (navPageTimer) { clearTimeout(navPageTimer); navPageTimer = null; }
-  if (!panelVisible) {
-    pendingPageRefresh = true;
-    return;
-  }
-
-  // Aguarda 350ms para a nova pagina instanciar o Execution Context no V8
-  navPageTimer = setTimeout(function () {
-    navPageTimer = null;
+    if (pageWatchTimer) { clearTimeout(pageWatchTimer); pageWatchTimer = null; }
+    pageWatchGen++;
+    if (navPageTimer) { clearTimeout(navPageTimer); navPageTimer = null; }
     if (!panelVisible) {
       pendingPageRefresh = true;
       return;
     }
-    readPageSignature().then(function (info) {
+
+    // Aguarda 350ms para a nova pagina instanciar o Execution Context no V8
+    navPageTimer = setTimeout(function () {
+      navPageTimer = null;
       if (!panelVisible) {
         pendingPageRefresh = true;
         return;
       }
-      notePageSignature(info);
-      schedulePageWatch();
-    }, function () {});
-  }, 350);
-});
+      readPageSignature().then(function (info) {
+        if (!panelVisible) {
+          pendingPageRefresh = true;
+          return;
+        }
+        notePageSignature(info);
+        schedulePageWatch();
+      }, function () {});
+    }, 350);
+  });
+}
 
-setInterval(function () {
-  if (!panelVisible || navPageTimer) { return; }
-  readPageSignature().then(function (info) {
-    if (!panelVisible) { return; }
-    notePageSignature(info);
-  }, function () {});
-}, 2000);
+if (hasDevtoolsContext && chrome.devtools.inspectedWindow) {
+  setInterval(function () {
+    if (!panelVisible || navPageTimer) { return; }
+    readPageSignature().then(function (info) {
+      if (!panelVisible) { return; }
+      notePageSignature(info);
+    }, function () {});
+  }, 2000);
+}
 
 // Aba Rede Fluig: filtros, recarga, limpeza e acoes do inspector
 var netFilterEl = document.getElementById('net-filter');
@@ -532,6 +587,21 @@ if (tabRedePanel) {
       return;
     }
 
+    var testDsBtn = e.target.closest('[data-net-test-ds]');
+    if (testDsBtn) {
+      var testId = Number(testDsBtn.getAttribute('data-net-test-ds'));
+      var testItem = findNetItem(testId);
+      if (!testItem || testItem.kind !== 'dataset' || !testItem.datasetInfo) { return; }
+      if (typeof dsOpenFromNetworkItem === 'function') {
+        dsOpenFromNetworkItem(testItem);
+      } else if (typeof dsFillFromNetwork === 'function') {
+        if (dsFillFromNetwork(testItem) && typeof switchTab === 'function') {
+          switchTab('dados');
+        }
+      }
+      return;
+    }
+
     var copyDsCodeBtn = e.target.closest('[data-net-copy-ds-code]');
     if (copyDsCodeBtn) {
       var dsId = Number(copyDsCodeBtn.getAttribute('data-net-copy-ds-code'));
@@ -568,7 +638,8 @@ if (dumpOptLogsEl) {
 
 (function syncBrandVersion() {
   try {
-    var manifest = chrome && chrome.runtime && typeof chrome.runtime.getManifest === 'function'
+    var manifest = typeof chrome !== 'undefined' && chrome && chrome.runtime &&
+      typeof chrome.runtime.getManifest === 'function'
       ? chrome.runtime.getManifest()
       : null;
     var ver = manifest && manifest.version ? String(manifest.version) : '';
@@ -583,11 +654,18 @@ if (typeof applyAndBindPanelPrefs === 'function') {
   applyAndBindPanelPrefs();
 }
 syncDumpOptions();
+if (typeof syncDumpCopyBtn === 'function') {
+  syncDumpCopyBtn();
+}
 
 // Inicializa o monitor de rede Fluig (listener em tempo real; HAR sincroniza ao confirmar Fluig).
 initNetworkMonitor();
 
-if (panelVisible) {
+if (!hasDevtoolsContext) {
+  pageIsFluig = false;
+  if (typeof onFluigStateChange === 'function') { onFluigStateChange(false); }
+  showNonFluigState({ outsideDevTools: true });
+} else if (panelVisible) {
   checkFluigAndRefresh().then(function () {
     if (panelVisible) { schedulePageWatch(); }
   });

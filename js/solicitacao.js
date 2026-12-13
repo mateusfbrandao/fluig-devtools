@@ -347,6 +347,23 @@ function solicitacaoHasStrip() {
   return !!(out && out.querySelector('.ctx-board, .ctx-strip'));
 }
 
+function showSolicitacaoInlineError(msg) {
+  var out = document.getElementById('solicitacao-output');
+  if (!out) { return; }
+  var alertHtml = '<div class="inline-alert inline-alert-err" role="alert">' + esc(msg) + '</div>';
+  if (!solicitacaoHasStrip()) {
+    out.innerHTML = alertHtml;
+    return;
+  }
+  var prev = out.querySelector ? out.querySelector('.inline-alert-err') : null;
+  if (prev && prev.parentNode) { prev.parentNode.removeChild(prev); }
+  if (out.insertAdjacentHTML) {
+    out.insertAdjacentHTML('afterbegin', alertHtml);
+  } else {
+    out.innerHTML = alertHtml + out.innerHTML;
+  }
+}
+
 function tarefaRows(result, meta, ativText) {
   var flow = result.flow;
   var resp = meta.taskUserId || '';
@@ -557,9 +574,7 @@ function renderSolicitacao(result) {
 
   if (!result) {
     status.textContent = 'sem retorno';
-    if (!solicitacaoHasStrip()) {
-      render('solicitacao-output', '<span class="err">Sem retorno da página.</span>');
-    }
+    showSolicitacaoInlineError('Sem retorno da página.');
     return;
   }
 
@@ -574,9 +589,11 @@ function renderSolicitacao(result) {
   }
 
   if (!result.ok) {
-    status.textContent = result.message || 'não resolvido';
+    var errMsg = result.message || 'Não foi possível resolver os dados da solicitação.';
+    status.textContent = '';
     var pageBits = result.page || {};
-    var partial = '<div class="ctx-board">' +
+    var partial = '<div class="inline-alert inline-alert-err" role="alert">' + esc(errMsg) + '</div>' +
+      '<div class="ctx-board">' +
       ctxGroup('Solicitação', ctxRow('Número', result.numProcess)) +
       ctxGroup('Tarefa', ctxRow('Movimento', pageBits.currentMovto) + ctxRow('Responsável', pageBits.taskUserId)) +
       '</div>' + processEventsNote();
@@ -1230,9 +1247,8 @@ function loadSolicitacao(isRetry) {
         return;
       }
       status.textContent = 'erro';
-      if (!solicitacaoHasStrip()) {
-        render('solicitacao-output', '<span class="err">Erro ao resolver: ' + esc(JSON.stringify(exceptionInfo)) + '</span>');
-      }
+      var errText = typeof formatErr === 'function' ? formatErr(exceptionInfo) : JSON.stringify(exceptionInfo);
+      showSolicitacaoInlineError('Erro ao resolver: ' + errText);
     });
 }
 

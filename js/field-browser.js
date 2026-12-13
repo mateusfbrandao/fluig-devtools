@@ -17,7 +17,73 @@ var browserRows = [];
 var browserExpandedTables = Object.create(null);
 var browserTableModes = Object.create(null); // tableName -> 'grid' | 'columns'
 var browserSelectedCells = Object.create(null); // tableName -> { rowIdx, colName, rawName, value, type, disabled, readOnly, visible, zoom }
+var browserCellDrafts = Object.create(null); // tableName -> { rawName -> draft string }
 var browserTableRenderCache = Object.create(null); // tableName -> tbl render model
+
+function clearBrowserCellDrafts() {
+  browserCellDrafts = Object.create(null);
+}
+
+function getDgCellDraft(tName, rawName) {
+  if (!tName || !rawName || !hasOwn(browserCellDrafts, tName)) { return null; }
+  var tblDrafts = browserCellDrafts[tName];
+  return hasOwn(tblDrafts, rawName) ? tblDrafts[rawName] : null;
+}
+
+function clearDgCellDraft(tName, rawName) {
+  if (!tName || !rawName || !hasOwn(browserCellDrafts, tName)) { return; }
+  delete browserCellDrafts[tName][rawName];
+}
+
+function setDgCellDraft(tName, rawName, draftVal, appliedVal) {
+  if (!tName || !rawName) { return; }
+  var next = draftVal != null ? String(draftVal) : '';
+  var orig = appliedVal != null ? String(appliedVal) : '';
+  if (next === orig) {
+    clearDgCellDraft(tName, rawName);
+    return;
+  }
+  if (!hasOwn(browserCellDrafts, tName)) {
+    setOwn(browserCellDrafts, tName, Object.create(null));
+  }
+  setOwn(browserCellDrafts[tName], rawName, next);
+}
+
+function syncDgDirtyUi(tName, taVal) {
+  if (!tName || !hasOwn(browserSelectedCells, tName)) { return false; }
+  var selected = browserSelectedCells[tName];
+  var appliedVal = selected.value != null ? String(selected.value) : '';
+  var curVal = taVal != null ? String(taVal) : appliedVal;
+  var isDirty = curVal !== appliedVal;
+  setDgCellDraft(tName, selected.rawName, curVal, appliedVal);
+
+  var badge = document.getElementById('dg-dirty-' + tName);
+  if (badge) { badge.hidden = !isDirty; }
+
+  var body = document.getElementById('field-browser-body');
+  var gridWrap = findElByDataAttr(body, 'data-dg-table', tName);
+  if (gridWrap) {
+    var cells = gridWrap.querySelectorAll('.dg-cell');
+    for (var ci = 0; ci < cells.length; ci++) {
+      var c = cells[ci];
+      if (c.getAttribute('data-dg-raw') === selected.rawName ||
+          (c.getAttribute('data-dg-row') === selected.rowIdx && c.getAttribute('data-dg-col') === selected.colName)) {
+        c.classList.toggle('dirty', isDirty);
+      }
+    }
+  }
+  return isDirty;
+}
+
+function syncDgDirtyFromTextarea(ta) {
+  if (!ta) { return false; }
+  var tName = ta.getAttribute ? ta.getAttribute('data-dg-table') : '';
+  if (!tName && ta.id && ta.id.indexOf('dg-val-') === 0) {
+    tName = ta.id.slice('dg-val-'.length);
+  }
+  if (!tName) { return false; }
+  return syncDgDirtyUi(tName, ta.value);
+}
 var browserRetryTimer = null;
 var browserFollowUpTimer = null;
 var browserRetryCount = 0;
@@ -135,8 +201,9 @@ function browserRowHtml(f, insideTable) {
   var sendName = f.name || f.logical;
   var escapedName = esc(sendName).replace(/"/g, '&quot;');
   var valEsc = esc(f.value || '').replace(/"/g, '&quot;');
-  return '<div class="dump-row" role="listitem" data-browse-read="' + escapedName + '" tabindex="0" title="Ler e editar ' + escapedName + '">' +
-    '<div class="dump-name"><div class="inline-flex-gap-sm"><code>' + esc(displayName) + '</code>' +
+  return '<div class="dump-row" role="listitem">' +
+    '<div class="dump-name"><div class="inline-flex-gap-sm">' +
+    '<button type="button" class="dump-read-btn" data-browse-read="' + escapedName + '" title="Ler e editar ' + escapedName + '"><code>' + esc(displayName) + '</code></button>' +
     '<button type="button" class="btn-icon" data-copy="' + escapedName + '" title="Copiar nome do campo" aria-label="Copiar nome do campo ' + escapedName + '">' + COPY_SVG + '</button></div>' +
     '<div class="dump-tags">' + browserFieldTags(f, insideTable) + '</div></div>' +
     '<div class="dump-val">' + renderValue(f.value || '') + '</div>' +
@@ -152,7 +219,10 @@ function renderDgInspectorHtml(tName, selected) {
   }
   var rawEsc = esc(selected.rawName).replace(/"/g, '&quot;');
   var tNameEsc = esc(tName).replace(/"/g, '&quot;');
-  var selRowAttr = esc(tName + ':' + selected.rowIdx).replace(/"/g, '&quot;');
+  var appliedVal = selected.value != null ? String(selected.value) : '';
+  var draftVal = getDgCellDraft(tName, selected.rawName);
+  var taVal = draftVal != null ? draftVal : appliedVal;
+  var isDirty = taVal !== appliedVal;
   var focusBtn = selected.visible !== false
     ? '<button type="button" class="btn-icon-text" data-focus-elem="' + rawEsc + '" title="Rolar e destacar no formulário">' +
         TARGET_SVG + '<span>Localizar</span>' +
@@ -162,18 +232,17 @@ function renderDgInspectorHtml(tName, selected) {
   var html = '<div class="dg-inspector-head">' +
     '<span class="dg-inspector-title">Linha ' + esc(selected.rowIdx) + ' · <code>' + esc(selected.rawName) + '</code>' +
     (selected.zoom ? ' <span class="tag">zoom</span>' : '') +
+    '<span class="tag warn dg-dirty-badge" id="dg-dirty-' + tNameEsc + '"' + (isDirty ? '' : ' hidden') + '>não aplicado</span>' +
     '<button type="button" class="btn-icon" data-copy="' + rawEsc + '" title="Copiar nome do campo" aria-label="Copiar nome do campo ' + rawEsc + '">' + COPY_SVG + '</button></span>' +
     '<div class="dg-inspector-acts">' +
-    '<button type="button" class="primary" data-dg-apply-dom="' + tNameEsc + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
+    '<button type="button" class="btn-warn" data-dg-apply-dom="' + tNameEsc + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
     '<button type="button" data-dg-reload-cell="' + tNameEsc + '" title="Reler valor atual do campo">Ler</button>' +
     focusBtn +
-    '<button type="button" data-dg-copy-val="' + tNameEsc + '" title="Copiar conteúdo do campo">Copiar Conteúdo</button>' +
-    '<button type="button" data-copy-row="' + selRowAttr + '" title="Copiar JSON com todas as células da linha ' + esc(selected.rowIdx) + '">Copiar Linha JSON</button>' +
-    '<button type="button" data-revert-ta="dg-val-' + esc(tName) + '" title="Reverter para o valor original do formulário (Ctrl+Z)">Reverter</button>' +
+    '<button type="button" data-revert-ta="dg-val-' + tNameEsc + '" title="Reverter para o valor original do formulário (Ctrl+Z)">Reverter</button>' +
     '</div></div>';
-  html += '<textarea class="dg-inspector-textarea" id="dg-val-' + esc(tName) + '" aria-label="Valor de ' + rawEsc + '" placeholder="(vazio)">' + esc(selected.value || '') + '</textarea>';
+  html += '<textarea class="dg-inspector-textarea" id="dg-val-' + tNameEsc + '" data-dg-table="' + tNameEsc + '" aria-label="Valor de ' + rawEsc + '" placeholder="(vazio)">' + esc(taVal) + '</textarea>';
   html += renderZoomLines(selected.zoom);
-  html += '<div class="dg-inspector-feedback" id="dg-status-' + esc(tName) + '" aria-live="polite"></div>';
+  html += '<div class="dg-inspector-feedback" id="dg-status-' + tNameEsc + '" aria-live="polite"></div>';
   return html;
 }
 
@@ -225,11 +294,13 @@ function renderDataGripGrid(tbl, matchedRowsMap, shownRowKeys) {
       var cellVal = cellItem ? cellItem.value : '';
       var rawName = cellItem ? cellItem.name : (colName + '___' + lk);
       var isEmpty = cellVal === '' || cellVal == null;
+      var draftCellVal = getDgCellDraft(tName, rawName);
+      var isDirtyCell = draftCellVal != null && draftCellVal !== String(cellVal != null ? cellVal : '');
       var isSelected = !!(selected && selected.rowIdx === lk && selected.colName === colName);
       var isTabStop = hasVisibleSelection ? isSelected : (rowIdxPos === 0 && colIdxPos === 0);
       var cellTitle = isEmpty ? 'Clique para inspecionar' : esc(cellVal);
 
-      html += '<td class="dg-cell' + (isSelected ? ' selected' : '') + (isEmpty ? ' empty' : '') + '" ' +
+      html += '<td class="dg-cell' + (isSelected ? ' selected' : '') + (isEmpty ? ' empty' : '') + (isDirtyCell ? ' dirty' : '') + '" ' +
         'role="gridcell" ' +
         'aria-selected="' + (isSelected ? 'true' : 'false') + '" ' +
         'tabindex="' + (isTabStop ? '0' : '-1') + '" ' +
@@ -292,12 +363,25 @@ function renderBrowserTableContentHtml(tbl) {
 function initDgTextareaForTable(tName) {
   if (!tName || !hasOwn(browserSelectedCells, tName)) { return; }
   var ta = document.getElementById('dg-val-' + tName);
-  if (ta) { initTextareaHistory(ta, browserSelectedCells[tName].value || ''); }
+  if (ta) { initTextareaHistory(ta, browserSelectedCells[tName].value || '', ta.value); }
 }
 
 function selectDataGridCell(elCell) {
   if (!elCell) { return null; }
   var tName = elCell.getAttribute('data-dg-cell');
+  var prevSel = hasOwn(browserSelectedCells, tName) ? browserSelectedCells[tName] : null;
+  if (prevSel) {
+    var prevTa = document.getElementById('dg-val-' + tName);
+    if (prevTa) {
+      var prevApplied = prevSel.value != null ? String(prevSel.value) : '';
+      setDgCellDraft(tName, prevSel.rawName, prevTa.value, prevApplied);
+      var prevGrid = elCell.closest ? elCell.closest('.dg-grid-wrap[data-dg-table]') : null;
+      if (prevGrid) {
+        var prevCellEl = findElByDataAttr(prevGrid, 'data-dg-raw', prevSel.rawName);
+        if (prevCellEl) { prevCellEl.classList.toggle('dirty', prevTa.value !== prevApplied); }
+      }
+    }
+  }
   var rowIdx = elCell.getAttribute('data-dg-row');
   var colName = elCell.getAttribute('data-dg-col');
   var rawName = elCell.getAttribute('data-dg-raw');
@@ -350,7 +434,7 @@ function selectDataGridCell(elCell) {
   }
 
   var ta = document.getElementById('dg-val-' + tName);
-  if (ta) { initTextareaHistory(ta, foundVal); }
+  if (ta) { initTextareaHistory(ta, foundVal, ta.value); }
   return selObj;
 }
 
@@ -382,10 +466,11 @@ function updateCellNodeDisplay(cell, valStr) {
 
 function updateDumpRowsInDom(body, rawName, lg, child, previewVal, allowLogicalMatch) {
   if (!body || !body.querySelectorAll) { return; }
-  var dumpRows = body.querySelectorAll('.dump-row[data-browse-read]');
+  var dumpRows = body.querySelectorAll('.dump-row');
   for (var di = 0; di < dumpRows.length; di++) {
     var row = dumpRows[di];
-    var attr = row.getAttribute('data-browse-read');
+    var readBtn = row.querySelector ? row.querySelector('[data-browse-read]') : null;
+    var attr = readBtn ? readBtn.getAttribute('data-browse-read') : row.getAttribute('data-browse-read');
     if (attr === rawName || (allowLogicalMatch && attr === lg)) {
       var valEl = row.querySelector('.dump-val');
       if (valEl) { valEl.innerHTML = renderValue(previewVal); }
@@ -446,6 +531,8 @@ function updateBrowserFieldMemory(rawName, valStr, zoomObj, rowIdx, colName) {
 function applyIncrementalCellUpdate(tName, selected, newVal, zoomObj, statusHtml) {
   if (!selected) { return; }
   var valStr = newVal != null ? String(newVal) : '';
+  selected.value = valStr;
+  clearDgCellDraft(tName, selected.rawName);
   var mem = updateBrowserFieldMemory(selected.rawName, valStr, zoomObj, selected.rowIdx, selected.colName);
   var body = document.getElementById('field-browser-body');
   if (!body) { return; }
@@ -458,6 +545,7 @@ function applyIncrementalCellUpdate(tName, selected, newVal, zoomObj, statusHtml
       if (c.getAttribute('data-dg-raw') === selected.rawName ||
           (c.getAttribute('data-dg-row') === selected.rowIdx && c.getAttribute('data-dg-col') === selected.colName)) {
         updateCellNodeDisplay(c, valStr);
+        c.classList.remove('dirty');
       }
     }
     var ta = document.getElementById('dg-val-' + tName);
@@ -465,6 +553,7 @@ function applyIncrementalCellUpdate(tName, selected, newVal, zoomObj, statusHtml
       ta.value = valStr;
       initTextareaHistory(ta, valStr);
     }
+    syncDgDirtyUi(tName, valStr);
     updateZoomReadInInspector(gridWrap.querySelector('.dg-inspector'), selected.zoom, ta);
     if (statusHtml != null) {
       var statusEl = document.getElementById('dg-status-' + tName);
@@ -656,11 +745,11 @@ function renderFieldBrowser() {
       var countLabel = (maxRows > 0 ? esc(maxRows) + ' linha(s) · ' : '') + esc(tbl.fields.length) + ' campo(s)';
 
       html += '<div class="browser-table-section" data-table-section="' + esc(tbl.name) + '">';
-      html += '<div class="browser-table-band' + (isExp ? ' expanded' : '') + '" data-toggle-table="' + esc(tbl.name) + '" role="button" tabindex="0" aria-expanded="' + (isExp ? 'true' : 'false') + '">';
-      html += '<span class="caret">▶</span>';
+      html += '<button type="button" class="browser-table-band' + (isExp ? ' expanded' : '') + '" data-toggle-table="' + esc(tbl.name) + '" aria-expanded="' + (isExp ? 'true' : 'false') + '">';
+      html += '<span class="caret" aria-hidden="true">▶</span>';
       html += '<span class="tbl-name">' + esc(tbl.name) + '</span>';
       html += '<span class="tbl-meta">' + countLabel + '</span>';
-      html += '</div>';
+      html += '</button>';
 
       html += '<div class="browser-table-content"' + (isExp ? '' : ' hidden') + '>';
       if (isExp) {
@@ -810,8 +899,7 @@ function setBrowserTableMode(tableName, mode) {
 
 function readFromBrowser(fieldLogical) {
   if (!fieldLogical) { return; }
-  document.getElementById('read-field').value = fieldLogical;
-  readField();
+  readField(String(fieldLogical));
 }
 
 function syncRestoredFieldInBrowser(rawName, newVal) {
@@ -825,6 +913,7 @@ function syncRestoredFieldInBrowser(rawName, newVal) {
     if (!hasOwn(browserSelectedCells, tName)) { continue; }
     var sel = browserSelectedCells[tName];
     if (sel && (sel.rawName === rawName || (mem.child !== null && sel.rowIdx === mem.child && sel.colName === mem.lg))) {
+      clearDgCellDraft(tName, sel.rawName);
       sel.value = valStr;
       if (sel.zoom) {
         if (sel.zoom.display === sel.zoom.stored) {
@@ -837,6 +926,7 @@ function syncRestoredFieldInBrowser(rawName, newVal) {
         ta.value = valStr;
         initTextareaHistory(ta, valStr);
       }
+      syncDgDirtyUi(tName, valStr);
       var gridForSel = findElByDataAttr(body, 'data-dg-table', tName);
       if (gridForSel) {
         updateZoomReadInInspector(gridForSel.querySelector('.dg-inspector'), sel.zoom, ta);
@@ -854,6 +944,7 @@ function syncRestoredFieldInBrowser(rawName, newVal) {
       if (c.getAttribute('data-dg-raw') === rawName ||
           (mem.child !== null && c.getAttribute('data-dg-row') === mem.child && c.getAttribute('data-dg-col') === mem.lg)) {
         updateCellNodeDisplay(c, valStr);
+        c.classList.remove('dirty');
       }
     }
   }

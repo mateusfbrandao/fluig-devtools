@@ -261,17 +261,24 @@ function getFilteredNetMonitorItems() {
 
 function updateNetTabBadge() {
   var btn = document.getElementById('tab-btn-rede');
-  if (!btn) { return; }
+  var badge = document.getElementById('net-tab-badge') || (btn && btn.querySelector ? btn.querySelector('.tab-badge') : null);
+  if (!badge) { return; }
   var hideNoiseEl = document.getElementById('net-opt-hide-noise');
   var hideNoise = hideNoiseEl ? hideNoiseEl.checked : true;
   var count = netMonitorItems.filter(function (it) { return !hideNoise || !it.noise; }).length;
-  btn.textContent = count > 0 ? 'Rede Fluig (' + count + ')' : 'Rede Fluig';
+  badge.textContent = count > 0 ? String(count) : '';
+  badge.hidden = count <= 0;
 }
 
 function updateNetMonitorSummary(filteredItems) {
   var statusEl = document.getElementById('net-monitor-status');
   if (!statusEl) { return; }
   var items = Array.isArray(filteredItems) ? filteredItems : getFilteredNetMonitorItems();
+  if (netFluigState === 'non-fluig' && !items.length) {
+    var outsideDevTools = typeof chrome === 'undefined' || !chrome.devtools;
+    statusEl.textContent = outsideDevTools ? 'Captura pausada fora do DevTools.' : 'Captura pausada fora do Fluig.';
+    return;
+  }
   var dsCount = 0;
   var restCount = 0;
   var errCount = 0;
@@ -280,8 +287,12 @@ function updateNetMonitorSummary(filteredItems) {
     else { restCount++; }
     if (isNetItemError(items[i])) { errCount++; }
   }
-  statusEl.textContent = items.length + ' chamada(s) (' + dsCount + ' dataset, ' + restCount + ' REST' +
+  var summary = items.length + ' chamada(s) (' + dsCount + ' dataset, ' + restCount + ' REST' +
     (errCount ? ', ' + errCount + ' erro' : '') + ')';
+  if (netFluigState === 'non-fluig') {
+    summary += ' · captura pausada';
+  }
+  statusEl.textContent = summary;
 }
 
 function buildDatasetSnippet(dsInfo) {
@@ -373,7 +384,8 @@ function renderNetInspector(item) {
     '<button type="button" class="primary" data-net-copy-call="' + itemIdEsc + '" title="Copiar JSON completo da chamada (envio + retorno)">Copiar Chamada JSON</button>' +
     '<button type="button" data-net-copy-resp="' + itemIdEsc + '" title="Copiar apenas o retorno da chamada">Copiar Retorno</button>';
 
-  if (dsName) {
+  if (item.kind === 'dataset' && dsName) {
+    html += '<button type="button" data-net-test-ds="' + itemIdEsc + '" title="Preencher e abrir na aba Consultar Dataset">Testar em Consultar Dataset</button>';
     html += '<button type="button" data-net-copy-ds-code="' + itemIdEsc + '" title="Copiar código JS DatasetFactory.getDataset">Copiar JS</button>';
   }
   html += '</div></div>';
@@ -708,13 +720,13 @@ function loadNetworkMonitorFromHar() {
     renderNetworkMonitor();
     return;
   }
-  var net = chrome.devtools && chrome.devtools.network;
+  var net = typeof chrome !== 'undefined' && chrome.devtools && chrome.devtools.network;
   if (!net || typeof net.getHAR !== 'function') {
     renderNetworkMonitor();
     return;
   }
   net.getHAR(function (har) {
-    if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
+    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
     if (netFluigState !== 'fluig') { return; }
     var entries = (har && har.entries) || [];
     var created = [];
@@ -901,7 +913,7 @@ function initNetworkMonitor() {
     listEl.addEventListener('keydown', handleNetListKeydown);
   }
   loadNetworkMonitorFromHar();
-  var net = chrome.devtools && chrome.devtools.network;
+  var net = typeof chrome !== 'undefined' && chrome.devtools && chrome.devtools.network;
   if (net && net.onRequestFinished && typeof net.onRequestFinished.addListener === 'function') {
     net.onRequestFinished.addListener(handleNetRequestFinished);
   }

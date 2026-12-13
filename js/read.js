@@ -11,17 +11,34 @@ function readFormatErr(err) {
   catch (e) { return String(err); }
 }
 
-function readField() {
-  var typed = document.getElementById('read-field').value.trim();
+var readFieldSeq = 0;
+
+function readSetBusy(busy) {
+  var btn = document.getElementById('btn-read');
+  if (typeof setButtonBusy === 'function') {
+    setButtonBusy(btn, busy, 'Lendo…');
+  } else if (btn) {
+    btn.disabled = !!busy;
+  }
+}
+
+function readField(overrideName) {
+  var typed = (typeof overrideName === 'string'
+    ? overrideName
+    : ((document.getElementById('read-field') || {}).value || '')).trim();
   if (!typed) {
     render('read-output', '<span class="muted">Digite o nome de um campo.</span>');
     return;
   }
 
+  var seq = ++readFieldSeq;
+  readSetBusy(true);
   render('read-output', '<span class="muted">Procurando na página…</span>');
 
   evalInPage(buildFindExpr(typed))
     .then(function (result) {
+      if (seq !== readFieldSeq) { return; }
+      readSetBusy(false);
       if (!result) {
         render('read-output', '<span class="err">Sem retorno da página.</span>');
         return;
@@ -62,7 +79,7 @@ function readField() {
           '<button type="button" class="btn-icon" data-copy="' + mEscName + '" title="Copiar nome do campo" aria-label="Copiar nome do campo ' + mEscName + '">' + COPY_SVG + '</button> ' + matchTags(m) +
           '</div>' +
           '<div class="match-editor-acts">' +
-          '<button type="button" class="primary" data-match-apply-dom="' + mEscName + '" data-card-id="' + cardId + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
+          '<button type="button" class="btn-warn" data-match-apply-dom="' + mEscName + '" data-card-id="' + cardId + '" title="Altera o valor no DOM. Não grava no Fluig.">Aplicar só na tela</button>' +
           focusBtn +
           '<button type="button" data-match-copy-val="' + cardId + '" title="Copiar conteúdo do campo">Copiar Conteúdo</button>' +
           '<button type="button" data-revert-ta="match-val-' + cardId + '" title="Reverter para o valor original do formulário (Ctrl+Z)">Reverter</button>' +
@@ -104,6 +121,8 @@ function readField() {
       }
     })
     .catch(function (exceptionInfo) {
+      if (seq !== readFieldSeq) { return; }
+      readSetBusy(false);
       render('read-output', '<span class="err">Erro ao avaliar na página: ' + esc(readFormatErr(exceptionInfo)) + '</span>');
     });
 }

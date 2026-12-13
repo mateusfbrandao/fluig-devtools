@@ -14,6 +14,12 @@ if (browserFilterInput) {
   });
 }
 document.getElementById('btn-browser-reload').addEventListener('click', reloadFieldBrowser);
+document.getElementById('field-browser-body').addEventListener('input', function (e) {
+  if (!e.target || !e.target.classList || !e.target.classList.contains('dg-inspector-textarea')) { return; }
+  if (typeof syncDgDirtyFromTextarea === 'function') {
+    syncDgDirtyFromTextarea(e.target);
+  }
+});
 document.getElementById('field-browser-body').addEventListener('keydown', function (e) {
   if (!e.target || !e.target.closest) { return; }
 
@@ -25,15 +31,6 @@ document.getElementById('field-browser-body').addEventListener('keydown', functi
       e.preventDefault();
       selCell.focus();
     }
-    return;
-  }
-
-  // Enter / Espaco na faixa de tabela pai-filho
-  var band = e.target.closest('[data-toggle-table]');
-  if (band && e.target === band) {
-    if (e.key !== 'Enter' && e.key !== ' ') { return; }
-    e.preventDefault();
-    toggleBrowserTable(band.getAttribute('data-toggle-table'));
     return;
   }
 
@@ -113,13 +110,6 @@ document.getElementById('field-browser-body').addEventListener('keydown', functi
     }
     return;
   }
-
-  // Enter / Espaco nas linhas de campos simples / resumo de colunas
-  if (e.key !== 'Enter' && e.key !== ' ') { return; }
-  var row = e.target.closest('[data-browse-read]');
-  if (!row || e.target !== row) { return; }
-  e.preventDefault();
-  readFromBrowser(row.getAttribute('data-browse-read'));
 });
 document.getElementById('field-browser-body').addEventListener('click', function (e) {
   if (!e.target.closest) { return; }
@@ -235,7 +225,7 @@ document.getElementById('field-browser-body').addEventListener('click', function
 
   // Acao de ler campo (fora do grid)
   var elRead = e.target.closest('[data-browse-read]');
-  if (elRead && !e.target.closest('button, a, input, textarea, select')) {
+  if (elRead) {
     readFromBrowser(elRead.getAttribute('data-browse-read'));
   }
 });

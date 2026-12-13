@@ -117,6 +117,5 @@ function restoreFromHistory(kind, id) {
 function rereadFromHistory(id) {
   var e = findHistoryEntry('read', id);
   if (!e) { return; }
-  document.getElementById('read-field').value = e.typed;
-  readField();
+  readField(e.typed);
 }

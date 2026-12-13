@@ -372,11 +372,32 @@ function buildDumpOutput(result, ctx, net, opts) {
   return opts.mask ? maskDump(out) : out;
 }
 
+function syncDumpCopyBtn() {
+  var ta = document.getElementById('dump-json');
+  var btn = document.getElementById('btn-copy-dump');
+  if (btn) {
+    btn.disabled = !(ta && ta.value);
+  }
+}
+
+function dumpSetBusy(busy) {
+  var btn = document.getElementById('btn-dump');
+  if (typeof setButtonBusy === 'function') {
+    setButtonBusy(btn, busy, 'Gerando…');
+  } else if (btn) {
+    btn.disabled = !!busy;
+  }
+}
+
 function dumpFields() {
+  var dumpBtn = document.getElementById('btn-dump');
+  if (dumpBtn && dumpBtn.disabled) { return; }
   var status = document.getElementById('dump-status');
   var opts = readDumpOptions();
   status.textContent = 'Coletando…';
   document.getElementById('dump-json').value = '';
+  syncDumpCopyBtn();
+  dumpSetBusy(true);
 
   // A rede e lida ANTES das chamadas do proprio painel (contexto/documentId),
   // para que elas nao poluam o dump.
@@ -387,12 +408,15 @@ function dumpFields() {
     return Promise.all([evalInPage(buildDumpExpr()), ctxP]).then(function (r) {
       var result = r[0];
       if (!result) {
+        dumpSetBusy(false);
         status.innerHTML = '<span class="err">Sem retorno da página.</span>';
         return;
       }
       var out = buildDumpOutput(result, r[1], net, opts);
       var json = JSON.stringify(out, null, 2);
       document.getElementById('dump-json').value = json;
+      syncDumpCopyBtn();
+      dumpSetBusy(false);
       var parts = [];
       if (opts.fields) { parts.push(out.meta.fieldCount + ' campo(s), ' + out.meta.tableCount + ' tabela(s)'); }
       if (out.meta.network) {
@@ -405,6 +429,7 @@ function dumpFields() {
       status.innerHTML = '<span class="ok">' + esc(parts.join(' · ')) + '</span>';
     });
   }).catch(function (exceptionInfo) {
+    dumpSetBusy(false);
     var msg;
     if (typeof formatErr === 'function') {
       msg = formatErr(exceptionInfo);
