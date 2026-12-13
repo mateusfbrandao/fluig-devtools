@@ -428,6 +428,7 @@ function publishFormMeta(raw) {
 
 function loadFormMeta() {
   if (!document.getElementById('form-meta')) { return; }
+  if (typeof loadFormEvents === 'function') { loadFormEvents(); }
   evalInPage(buildFormMetaExpr())
     .then(function (raw) { publishFormMeta(raw || {}); })
     .catch(function () {});

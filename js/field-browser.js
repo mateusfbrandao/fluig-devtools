@@ -20,6 +20,7 @@ var browserSelectedCells = {}; // tableName -> { rowIdx, colName, rawName, value
 var browserRetryTimer = null;
 var browserFollowUpTimer = null;
 var browserRetryCount = 0;
+var browserLoadPending = false;
 var BROWSER_MAX_RETRIES = 25;
 var BROWSER_RETRY_MS = 650;
 
@@ -42,6 +43,7 @@ function loadFieldBrowser(isRetry) {
     cancelFieldBrowserRetry();
     browserRetryCount = 0;
   }
+  browserLoadPending = true;
   var fieldStatus = document.getElementById('field-status');
   var hasList = !!body.querySelector('.dump-row, .browser-table-band, .dg-table');
   if (!browserFields.length && !hasList) {
@@ -74,6 +76,7 @@ function loadFieldBrowser(isRetry) {
 
     cancelFieldBrowserRetry();
     browserRetryCount = 0;
+    browserLoadPending = false;
     renderFieldBrowser();
 
     // Faz uma releitura silenciosa 900ms apos o carregamento inicial do iframe
@@ -82,6 +85,7 @@ function loadFieldBrowser(isRetry) {
       browserFollowUpTimer = setTimeout(function () {
         browserFollowUpTimer = null;
         invalidateFieldIndex();
+        if (typeof loadFormEvents === 'function') { loadFormEvents(); }
         ensureFieldIndex().then(function (fresh) {
           if (fresh && fresh.fields && fresh.fields.length >= browserFields.length) {
             browserFields = fresh.fields;

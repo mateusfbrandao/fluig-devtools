@@ -66,8 +66,8 @@ function showSetConfirmation(target, value) {
     '<div class="row"><span class="k">frame</span><span class="muted">' + esc(target.frame) + '</span></div>' +
     '<div class="row"><span class="k">atual</span><code>' + renderValue(target.value) + '</code></div>' +
     '<div class="row"><span class="k">novo</span><code>' + renderValue(value) + '</code></div>' +
-    '<p class="muted">Aplica <code>$(campo).val(novo)</code> sem disparar <code>change</code>/<code>blur</code> ' +
-    '(igual ao console; lógicas dependentes podem não reexecutar).</p>' +
+    '<p class="muted">Aplica <code>$(campo).val(novo)</code> e dispara <code>change</code> e <code>blur</code> nativos. ' +
+    'Não grava no Fluig.</p>' +
     '<div class="field-row">' +
     '<button id="btn-confirm-set" type="button" class="danger">Confirmar alteração</button>' +
     '<button id="btn-cancel-set" type="button">Cancelar</button>' +

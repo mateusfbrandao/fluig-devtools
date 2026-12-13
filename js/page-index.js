@@ -41,6 +41,7 @@ function buildFieldIndexExpr() {
     '  // controles nao entram na lista. Campos dentro de widget no mesmo',
     '  // documento entram: o formulario pode viver numa widget, nao so no iframe.',
     '  var anyFrameLoading = false;',
+    '  var sawBlankFrame = false;',
     '  var formFieldCount = 0;',
     '  var groups = {};',
     '  var order = [];',
@@ -54,7 +55,13 @@ function buildFieldIndexExpr() {
     '    if (!doc) { continue; }',
     '    try {',
     '      var href = String(w.location && w.location.href || "");',
-    '      if (i > 0 && (!href || href === "about:blank")) { anyFrameLoading = true; continue; }',
+    // about:blank complete nao e carga; os campos desse frame continuam de fora.
+    // A carga fica so se ele ainda esta loading, ou se o formulario nao tem campos.
+    '      if (i > 0 && (!href || href === "about:blank")) {',
+    '        sawBlankFrame = true;',
+    '        if (doc.readyState === "loading") { anyFrameLoading = true; }',
+    '        continue;',
+    '      }',
     '      if (doc.readyState === "loading") { anyFrameLoading = true; }',
     '    } catch (e) {}',
     '    var jq = null;',
@@ -134,7 +141,7 @@ function buildFieldIndexExpr() {
     '    fieldsTotal: fields.length,',
     '    rowsTotal: rows.length,',
     '    framesScanned: wins.length,',
-    '    formLoading: Boolean(anyFrameLoading || (isWorkflowPage && (wins.length < 2 || formFieldCount === 0)))',
+    '    formLoading: Boolean(anyFrameLoading || (sawBlankFrame && formFieldCount === 0) || (isWorkflowPage && (wins.length < 2 || formFieldCount === 0)))',
     '  };',
     '})()'
   ].join('\n');

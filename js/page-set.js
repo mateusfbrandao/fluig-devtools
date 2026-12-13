@@ -6,7 +6,8 @@
 // ---------------------------------------------------------------------------
 
 // Aplica um valor no campo cujo name/id seja EXATAMENTE `rawName`, via jQuery
-// .val() (sem trigger de eventos — fora de escopo do MVP). Faz read-back.
+// .val(). Em input/select/textarea dispara change e blur nativos. Em <span>
+// so atualiza o texto. Faz read-back. Nao grava no Fluig.
 function buildSetExpr(rawName, value) {
   var rawLit = JSON.stringify(rawName);
   var valLit = JSON.stringify(value);
@@ -38,6 +39,9 @@ function buildSetExpr(rawName, value) {
     '',
     '      if (nodeIsControl(node)) {',
     '        try { if (jq) { jq(node).val(value); } else { node.value = value; } } catch (e) { node.value = value; }',
+    '        // Evento nativo: o jQuery do Fluig ja escuta. Nao usar trigger do jQuery junto.',
+    '        try { node.dispatchEvent(new w.Event("change", { bubbles: true })); } catch (e) {}',
+    '        try { node.dispatchEvent(new w.Event("blur")); } catch (e) {}',
     '      } else {',
     '        try { node.textContent = value; } catch (e) {}',
     '      }',

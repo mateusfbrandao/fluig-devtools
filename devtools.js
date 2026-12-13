@@ -3,6 +3,8 @@
 // Roda quando o DevTools (F12) e aberto sobre uma aba. Responsabilidades:
 //   1. Decidir SE a aba "Fluig devtools" deve existir (fingerprint de Fluig).
 //   2. Instalar o hook de captura de console na pagina (para o dump).
+//   3. Instalar o hook dos eventos de formulário (FORM_EVENT_HOOK_EXPR).
+//      Ele só observa a execução feita pelo Fluig; não chama os eventos.
 //
 // Regra de ativacao (decidida com a equipe): NAO usamos allowlist de URL, porque
 // os hostnames dos servidores Fluig nao sao padronizados. Em vez disso, fazemos
@@ -97,6 +99,14 @@ function installLogHook() {
   });
 }
 
+function installFormEventHook() {
+  if (typeof FORM_EVENT_HOOK_EXPR !== 'string' || !FORM_EVENT_HOOK_EXPR) { return; }
+  // O catálogo SOAP não roda aqui. loadFormEvents é quem lê os eventId, com track.
+  chrome.devtools.inspectedWindow.eval(FORM_EVENT_HOOK_EXPR, function () {
+    if (chrome.runtime && chrome.runtime.lastError) { /* silencia lastError */ }
+  });
+}
+
 function check() {
   detectFluig(function (info) {
     if (!(info && info.isFluig)) {
@@ -104,6 +114,7 @@ function check() {
     }
     if (!hookInstalledForThisPage) {
       installLogHook();
+      installFormEventHook();
       hookInstalledForThisPage = true;
     }
     if (!panelCreated) {

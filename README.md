@@ -10,8 +10,8 @@ Tudo roda na aba inspecionada. A extensão não pede permissão de rede, armazen
 
 | Aba | O que faz |
 | --- | --- |
-| **Processo** | Número, código, descrição e versão do processo, situação, solicitante, início e fim, formulário, atividade atual, responsáveis e destinos seguintes. Sem solicitação, indica a aba Formulário. |
-| **Formulário** | Lista campos simples e tabelas pai-filho. Lê, localiza e altera o valor no DOM. No topo, mostra nome, versão, id do formulário, id da ficha e empresa quando a página tem ficha. |
+| **Processo** | Número, código, descrição e versão do processo, situação, solicitante, início e fim, formulário, atividade atual, responsáveis e destinos seguintes. Sem solicitação, indica a aba Formulário. Eventos de processo rodam no servidor e não aparecem no cliente. |
+| **Formulário** | Lista campos simples e tabelas pai-filho. Lê, localiza e altera o valor no DOM. No topo, mostra nome, versão, id do formulário, id da ficha e empresa quando a página tem ficha. Abaixo, lista os cinco eventos do formulário como presente ou ausente. Se o Fluig devolver o catálogo, omite os scripts. Se o catálogo não vier, lista também os scripts carregados. |
 | **Widget** | Instâncias SuperWidget da página: código, instanceId, slot, classes, bindings, métodos e configurações em texto. Não chama `init` nem handlers. |
 | **Consultar Dataset** | Consulta somente leitura com `DatasetFactory.getDataset` (nome, colunas, ordenação e filtros), na sessão de quem está logado. |
 | **Rede Fluig** | Chamadas de dataset e REST capturadas com o DevTools aberto. Filtra por tipo, oculta ruído interno do portal e permite inspecionar cada chamada. |
@@ -19,9 +19,23 @@ Tudo roda na aba inspecionada. A extensão não pede permissão de rede, armazen
 
 Processo, Formulário e Widget releem a página quando a URL, o `src` de um iframe, os widgets ou os nomes dos campos mudam, sem fechar o DevTools.
 
+## Eventos de formulário
+
+Na aba Formulário, abaixo do cabeçalho, o painel lê os eventos do formulário com a sessão da página (`getCustomizationEvents`, usuário e senha vazios). O grupo Eventos do formulário começa recolhido e recolhe com a mesma faixa das tabelas pai-filho. O id enviado é o do índice da ficha (`formId`, `cardIndexDocumentId` ou `parentDocumentId`), não o id do card. A lista mostra sempre `displayFields`, `enableFields`, `inputFields`, `validateForm` e `beforeSendValidate`, nesta ordem, e marca cada um como presente ou ausente. O fonte do evento não aparece.
+
+presente quando o nome está no catálogo ou quando a função existe no cliente. ausente quando o catálogo foi lido, o nome não veio e não há função no cliente. Com catálogo, os scripts carregados ficam de fora.
+
+Se a função existir no cliente e o Fluig a executar depois que o painel abriu, a linha começa com presente e mantém o frame, a contagem, a hora da última chamada e o erro. Se não rodou, a linha fica só presente ou ausente.
+
+Quando o catálogo falha, vem vazio ou a página não tem id de formulário, a lista continua com os cinco nomes e os scripts que o formulário carregou. Sem catálogo, presente só se a função existir no cliente ou um script definir a função de verdade (`function nome` ou `nome = function`). Uma variável com o mesmo nome, como `var inputFields = document.getElementsByTagName`, não conta como evento.
+
+`displayFields`, `enableFields`, `inputFields` e `validateForm` rodam no servidor. `beforeSendValidate` roda no navegador. A contagem começa em zero mesmo que o evento já tenha rodado antes. O painel só observa a execução feita pelo Fluig: não chama a função e não grava nada. Se a função devolver um valor, inclusive `false`, esse retorno chega intacto a quem chamou. Se ela lançar, o erro fica registrado e é relançado.
+
+Na aba Processo, uma linha lembra que eventos de processo rodam no servidor. O envio visível no cliente é `beforeSendValidate`, listado na aba Formulário.
+
 ## O que a alteração de campo faz
 
-Alterar um campo aplica o valor no DOM da página (`jQuery.val` ou o equivalente nativo) e relê o resultado. Isso não grava no Fluig e não depende de dataset customizado.
+Alterar um campo aplica o valor no DOM da página (`jQuery.val` ou o equivalente nativo), dispara `change` e `blur` nativos e relê o resultado. Isso não grava no Fluig e não depende de dataset customizado.
 
 O localizador abre painéis fechados (`.collapse`, `.tab-pane`, `<details>`), rola até o campo e aplica um destaque temporário.
 

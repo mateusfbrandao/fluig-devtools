@@ -5,11 +5,12 @@
 var browserFilterInput = document.getElementById('read-field');
 if (browserFilterInput) {
   browserFilterInput.addEventListener('input', function () {
-    if (!browserFields.length) {
-      loadFieldBrowser();
+    if (browserFields.length) {
+      renderFieldBrowser();
       return;
     }
-    renderFieldBrowser();
+    if (browserLoadPending || browserRetryTimer) { return; }
+    loadFieldBrowser();
   });
 }
 document.getElementById('btn-browser-reload').addEventListener('click', reloadFieldBrowser);

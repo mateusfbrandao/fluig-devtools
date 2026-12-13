@@ -380,6 +380,10 @@ function tarefaRows(result, meta, ativText) {
   return rows;
 }
 
+function processEventsNote() {
+  return '<p class="form-events-note">Eventos de processo rodam no servidor e não aparecem no cliente. O envio visível no cliente é beforeSendValidate, listado na aba Formulário.</p>';
+}
+
 function renderSolicitacao(result) {
   var status = document.getElementById('solicitacao-status');
 
@@ -397,7 +401,7 @@ function renderSolicitacao(result) {
       '<div class="ctx-strip ctx-strip-empty">' +
       '<span>Sem processo nesta página.</span>' +
       '<button type="button" class="chip" data-goto-tab="formulario">Abrir Formulário</button>' +
-      '</div>');
+      '</div>' + processEventsNote());
     return;
   }
 
@@ -407,7 +411,7 @@ function renderSolicitacao(result) {
     var partial = '<div class="ctx-board">' +
       ctxGroup('Solicitação', ctxRow('Número', result.numProcess)) +
       ctxGroup('Tarefa', ctxRow('Movimento', pageBits.currentMovto) + ctxRow('Responsável', pageBits.taskUserId)) +
-      '</div>';
+      '</div>' + processEventsNote();
     render('solicitacao-output', partial);
     return;
   }
@@ -454,7 +458,7 @@ function renderSolicitacao(result) {
         ? ctxRow('Card index', result.cardIndexDocumentId) : '')
     ) +
     ctxGroup('Tarefa', tarefaRows(result, meta, ativText)) +
-    '</div>';
+    '</div>' + processEventsNote();
   render('solicitacao-output', html);
 }
 
